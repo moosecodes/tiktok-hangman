@@ -75,11 +75,15 @@ The control panel can find phrases for a new subject with a [Tavily](https://tav
 4. In the control panel's **Subjects** section, type a topic (e.g. `90s movies`) and click **Search**.
 5. Review the list: untick anything you don't want on stream, click a phrase to fix its spelling, and add your own. Name the subject, then **Save subject**.
 
+**Latest news:** click **📰 Latest news** to get phrases (names, places, events) from the past day's news. Type a focus in the topic box first, like `sports` or `music`, to narrow it. Each news phrase comes with a short clue (e.g. "NASA moon rocket") that shows next to the category on the overlay; edit or clear it in the list. A clue that contains a word from the answer is dropped automatically. Check the list before playing, since news often includes sad or sensitive stories. Click **▶** next to a phrase to start a round with it now, **Play a random one** to let the game pick, or **Save subject** to keep them all. If the past day has too little, it searches the past week, which uses a second credit.
+
+**Clues for saved subjects:** click **💡** on a subject to have Tavily write clues for its phrases that don't have one (1 credit). It works for any subject, not just news. The count shows as e.g. `15 · 💡15`.
+
 Saved subjects are written to `data/phrases.json` and appear straight away. Saving into an existing subject's name adds the new phrases to it. The ✕ on a subject removes it.
 
 ## Adding words
 
-You can also edit `data/phrases.json` by hand. Each subject is a list of phrases. Restart the game after editing it by hand. Phrases are drawn in random order with no repeats until every phrase has been used.
+You can also edit `data/phrases.json` by hand. Each subject is a list of phrases; a phrase can also be written as `{ "phrase": "Mount Etna", "hint": "Volcano in Sicily" }` to give it a clue. Restart the game after editing it by hand. Phrases are drawn in random order with no repeats until every phrase has been used.
 
 ## Other
 

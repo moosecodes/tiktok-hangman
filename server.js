@@ -6,7 +6,7 @@ import { WebSocketServer } from 'ws';
 import { HangmanGame } from './src/game.js';
 import { TikTokChat } from './src/tiktok.js';
 import { loadJson, debouncedSaver, phraseBag } from './src/store.js';
-import { searchSubject } from './src/tavily.js';
+import { searchSubject, searchNews, searchClues } from './src/tavily.js';
 
 const ROOT = fileURLToPath(new URL('.', import.meta.url));
 const PORT = Number(process.env.PORT) || 3100;
@@ -82,6 +82,7 @@ function stateFor(ws) {
   if (ws.role !== 'control') return game.publicState();
   const categories = Object.entries(phrases).map(([name, list]) => ({
     name, count: list.length, enabled: !enabledCategories || enabledCategories.includes(name),
+    clues: list.filter((p) => typeof p === 'object' && p.hint).length,
   }));
   return { ...game.controlState(), categories, tavilyReady: Boolean(process.env.TAVILY_API_KEY) };
 }
@@ -97,7 +98,7 @@ game.on('event', (event) => broadcast({ type: 'event', event }));
 tiktok.on('status', (status) => broadcast({ type: 'tiktok', status }, 'control'));
 
 const commands = {
-  newRound: ({ phrase, category }) => game.newRound(phrase, category),
+  newRound: ({ phrase, category, hint }) => game.newRound(phrase, category, hint),
   hint: () => game.hint(),
   reveal: () => game.reveal(),
   settings: ({ settings }) => { game.updateSettings(settings ?? {}); saveSettings(); },
@@ -117,18 +118,34 @@ const commands = {
     const result = await searchSubject(topic, { apiKey: process.env.TAVILY_API_KEY });
     send(ws, { type: 'searchResult', topic, ...result });
   },
+  // Phrases from the latest news. Also reviewed by the host before use.
+  searchNews: async ({ focus }, ws) => {
+    console.log(`[tavily] news search${focus ? `: ${JSON.stringify(String(focus))}` : ''}`);
+    const result = await searchNews(focus, { apiKey: process.env.TAVILY_API_KEY });
+    const day = new Date().toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
+    const title = String(focus ?? '').trim().replace(/\b\w/g, (c) => c.toUpperCase());
+    send(ws, { type: 'searchResult', news: true, topic: title ? `${title} News ${day}` : `In the News ${day}`, ...result });
+  },
   // Save a subject (new, or add phrases to an existing one).
   addSubject: async ({ name, phrases: list }) => {
     name = String(name ?? '').trim().replace(/\s+/g, ' ');
     if (!name || name.length > 40) throw new Error('Give the subject a name (up to 40 characters)');
-    const clean = [...new Set((Array.isArray(list) ? list : [])
-      .map((p) => String(p).trim().replace(/\s+/g, ' '))
-      .filter((p) => /[a-z]/i.test(p) && p.length <= 40))];
+    // Each entry is "Phrase" or { phrase, hint }; stored the same way.
+    const textOf = (p) => (typeof p === 'string' ? p : p.phrase);
+    const seen = new Set();
+    const clean = [];
+    for (const item of Array.isArray(list) ? list : []) {
+      const phrase = String((typeof item === 'string' ? item : item?.phrase) ?? '').trim().replace(/\s+/g, ' ');
+      const hint = typeof item === 'string' ? '' : String(item?.hint ?? '').trim().replace(/\s+/g, ' ').slice(0, 60);
+      if (!/[a-z]/i.test(phrase) || phrase.length > 40 || seen.has(phrase.toUpperCase())) continue;
+      seen.add(phrase.toUpperCase());
+      clean.push(hint ? { phrase, hint } : phrase);
+    }
     if (clean.length === 0) throw new Error('Pick at least one phrase');
     const existing = Object.keys(phrases).find((c) => c.toLowerCase() === name.toLowerCase());
     if (existing) {
-      const have = new Set(phrases[existing].map((p) => p.toUpperCase()));
-      phrases[existing].push(...clean.filter((p) => !have.has(p.toUpperCase())));
+      const have = new Set(phrases[existing].map((p) => textOf(p).toUpperCase()));
+      phrases[existing].push(...clean.filter((p) => !have.has(textOf(p).toUpperCase())));
     } else {
       phrases[name] = clean;
       if (enabledCategories) enabledCategories.push(name); // a new subject starts ticked
@@ -137,6 +154,29 @@ const commands = {
     saveSettings();
     broadcastState();
     return { name: existing ?? name, count: clean.length };
+  },
+  // Ask Tavily for clues for a saved subject's phrases that don't have one.
+  addClues: async ({ name }, ws) => {
+    const list = phrases[name];
+    if (!list) throw new Error('No such subject');
+    const textOf = (p) => (typeof p === 'string' ? p : p.phrase);
+    const missing = list.filter((p) => typeof p === 'string' || !p.hint).map(textOf);
+    if (missing.length === 0) throw new Error(`Every phrase in "${name}" already has a clue`);
+    console.log(`[tavily] clues for ${JSON.stringify(name)} (${missing.length} phrases)`);
+    const clues = await searchClues(missing, name, { apiKey: process.env.TAVILY_API_KEY });
+    phrases[name] = list.map((p) => {
+      const clue = clues.get(textOf(p).toUpperCase());
+      return clue ? { phrase: textOf(p), hint: clue } : p;
+    });
+    // The round on screen may be one of these phrases: show its clue now.
+    const r = game.round;
+    if (r && !r.hint && r.category === name) {
+      const clue = [...clues].find(([k]) => k === r.phrase)?.[1];
+      if (clue) { r.hint = clue; game.changed(); }
+    }
+    await savePhrases();
+    broadcastState();
+    send(ws, { type: 'cluesAdded', name, added: clues.size, missing: missing.length });
   },
   removeSubject: async ({ name }) => {
     if (!(name in phrases)) throw new Error('No such subject');

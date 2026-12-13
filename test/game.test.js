@@ -162,3 +162,15 @@ test('random phrases come only from the chosen subjects', async () => {
   const seen = new Set(Array.from({ length: 4 }, () => pick().phrase));
   assert.equal(seen.size, 4); // all four, no repeats, before the bag refills
 });
+
+test('rounds can carry a clue, from the host or from a saved subject', async () => {
+  const { game } = makeGame();
+  game.newRound('Artemis Launch', 'In the News', 'NASA moon rocket');
+  assert.equal(game.publicState().hint, 'NASA moon rocket');
+  const { phraseBag } = await import('../src/store.js');
+  const pick = phraseBag({ News: [{ phrase: 'Mount Etna', hint: 'Volcano in Sicily' }, 'Golden Globes'] });
+  const drawn = [pick(), pick()].sort((a, b) => a.phrase.localeCompare(b.phrase));
+  assert.deepEqual(drawn, [{ category: 'News', phrase: 'Golden Globes' }, { category: 'News', phrase: 'Mount Etna', hint: 'Volcano in Sicily' }]);
+  game.newRound();
+  assert.equal(game.publicState().hint, null);
+});

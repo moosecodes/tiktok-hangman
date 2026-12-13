@@ -93,8 +93,9 @@ export class HangmanGame extends EventEmitter {
 
   // ---------- rounds ----------
 
-  newRound(phrase, category) {
-    if (!phrase) ({ phrase, category } = this.pickPhrase());
+  /** Start a round with this phrase, or a random one. `hint` is an optional clue shown with the category. */
+  newRound(phrase, category, hint) {
+    if (!phrase) ({ phrase, category, hint } = this.pickPhrase());
     phrase = String(phrase).trim().replace(/\s+/g, ' ').toUpperCase();
     if (!/[A-Z]/.test(phrase)) throw new Error('Phrase needs at least one letter');
     this.clearNextTimer();
@@ -102,6 +103,7 @@ export class HangmanGame extends EventEmitter {
     this.round = {
       phrase,
       category: (category || 'Mystery').trim(),
+      hint: String(hint ?? '').trim().slice(0, 60),
       guessed: new Set(),
       wrong: [],
       status: 'playing',
@@ -111,7 +113,6 @@ export class HangmanGame extends EventEmitter {
     this.changed();
   }
 
-  /** Host hint: reveal one random hidden letter. Costs no life, scores no points. */
   /**
    * The host clicked a letter on the overlay. It counts and scores like a chat
    * guess, with no cooldown.
@@ -127,6 +128,7 @@ export class HangmanGame extends EventEmitter {
     return this.guessLetter(host, letter);
   }
 
+  /** Host hint: reveal one random hidden letter. Costs no life, scores no points. */
   hint() {
     const r = this.round;
     if (!r || r.status !== 'playing') return;
@@ -303,6 +305,7 @@ export class HangmanGame extends EventEmitter {
       roundNumber: this.roundNumber,
       status: r?.status ?? 'idle',
       category: r?.category ?? null,
+      hint: r?.hint || null,
       // null marks a hidden letter
       masked: r ? [...r.phrase].map((c) => (/[A-Z]/.test(c) && !r.guessed.has(c) && !reveal ? null : c)) : [],
       missed: r && reveal ? [...r.phrase].map((c) => /[A-Z]/.test(c) && !r.guessed.has(c)) : [],

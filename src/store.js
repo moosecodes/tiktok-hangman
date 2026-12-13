@@ -38,7 +38,9 @@ export function phraseBag(phrasesByCategory, getEnabled = () => null) {
     const key = cats.join('\n');
     if (key !== bagKey) { bag = []; bagKey = key; }
     if (bag.length === 0) {
-      bag = cats.flatMap((category) => phrasesByCategory[category].map((phrase) => ({ category, phrase })));
+      // Entries are "Phrase" or { "phrase": "Phrase", "hint": "a clue" }.
+      bag = cats.flatMap((category) => phrasesByCategory[category].map((p) =>
+        (typeof p === 'string' ? { category, phrase: p } : { category, phrase: p.phrase, hint: p.hint })));
       for (let i = bag.length - 1; i > 0; i--) {
         const j = Math.floor(Math.random() * (i + 1));
         [bag[i], bag[j]] = [bag[j], bag[i]];
