@@ -1,0 +1,76 @@
+# TikTok LIVE Hangman
+
+Viewers guess letters by typing them in your TikTok LIVE chat. The game runs on your computer and shows as a 16:9 (1920×1080) overlay in TikTok LIVE Studio.
+
+## Run it
+
+```bash
+npm install     # first time only
+npm start
+```
+
+Then open:
+
+- **Control panel:** http://127.0.0.1:3100/control (for you, not shown on stream)
+- **Stream overlay:** http://127.0.0.1:3100/overlay (what viewers see)
+
+## Going live
+
+1. Start the game with `npm start`.
+2. Add the overlay to TikTok LIVE Studio, using one of these:
+   - **Web/link source** (if your version of LIVE Studio has one): use `http://127.0.0.1:3100/overlay` at 1920×1080.
+   - **Window capture:** open the overlay in its own browser window, size it to 16:9 (wide), and capture that window. The overlay scales to fit any window size.
+3. Go live in LIVE Studio.
+4. In the control panel, enter your TikTok username and click **Connect**. The status turns green when chat is coming in.
+
+The connection uses an unofficial library (`tiktok-live-connector`), because TikTok has no public chat API. If it stops working, update it with `npm update tiktok-live-connector`. Everything TikTok-specific is in `src/tiktok.js`.
+
+## How viewers play
+
+| They type | What happens |
+|---|---|
+| `e` (or `!e`, `!g e`) | Guesses the letter E |
+| The whole answer, e.g. `piece of cake` | Solves the round (small typos are OK) |
+| `!solve piece of cake` | Solve attempt that shows on screen even if it's wrong |
+
+- Correct letter: 1 point for each time it appears in the answer. Wrong letter: the whole chat loses a life.
+- The player who reveals the last letter gets a 5-point bonus.
+- Solving gives 5 points plus 1 for each letter still hidden. A wrong solve costs no life.
+- A letter that was already guessed is ignored, so stream delay doesn't punish anyone.
+- Each viewer has a short cooldown between guesses (2 seconds by default).
+- Ordinary chat ("hi!", "lol") is ignored, except messages that are a single letter.
+
+## Control panel
+
+- **New random round**, **Give a hint** (reveals a letter for free), **Reveal answer** (ends the round)
+- **Start with your own phrase:** type any word or phrase, with an optional category
+- **Test chat:** pretend to be a viewer, so you can try everything without going live
+- **Settings:** wrong guesses allowed, cooldown, and seconds before the next round starts automatically (0 = you start each round)
+- **Scores:** this stream's scores (shown on the overlay's scoreboard, kept across restarts until you click **Reset this stream's scores**), plus all-time scores saved in `data/leaderboard.json`
+- **Ignored users:** stop someone's guesses from counting
+
+## Guessing as the host
+
+Click a letter on the overlay's keyboard, or type a letter while the overlay window is focused, to guess it yourself. Host guesses work like chat guesses (a wrong letter costs a life) and score points under your TikTok username, or "Host" if you haven't connected, with no cooldown. Viewers can't click: they see a video of the overlay.
+
+## Overlay options
+
+Add these to the overlay URL:
+
+- `?sound=0` turns sound effects off (they're on by default), and `?volume=0.3` sets the volume from 0 to 1 (default 0.4)
+- `?bg=transparent` makes the background transparent, to lay over your camera (needs a web/link source)
+- `?bg=green` gives a green background for chroma key
+- `?theme=classic` swaps the neon sunset look for a plain purple one
+- Combine them: `/overlay?bg=green&volume=0.4`
+
+Sound: browsers block sound until the page is clicked once, so the overlay shows "Click anywhere to turn on sound" until you do. For viewers to hear it, LIVE Studio must capture the browser's audio, not just its picture.
+
+## Adding words
+
+Edit `data/phrases.json`. Each category is a list of phrases. Restart the game after editing. Phrases are drawn in random order with no repeats until every phrase has been used.
+
+## Other
+
+- `npm test` runs the game-rule tests.
+- To run the control panel on your phone, start with `HOST=0.0.0.0 npm start` and open `http://<your-computer's-ip>:3100/control`. Anyone on your Wi-Fi network could then open it too.
+- Use a different port with `PORT=4000 npm start`.

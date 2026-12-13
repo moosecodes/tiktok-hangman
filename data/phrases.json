@@ -1,0 +1,34 @@
+{
+  "Food & Drink": [
+    "Pepperoni Pizza", "Chocolate Chip Cookie", "Macaroni and Cheese", "Peanut Butter and Jelly",
+    "Strawberry Milkshake", "Grilled Cheese Sandwich", "Chicken Noodle Soup", "Banana Split",
+    "Breakfast Burrito", "Cinnamon Roll", "Pancakes with Syrup", "Hot Chocolate",
+    "French Fries", "Spaghetti and Meatballs", "Caramel Popcorn"
+  ],
+  "Animals": [
+    "Giraffe", "Kangaroo", "Penguin", "Octopus", "Hedgehog", "Flamingo", "Chameleon",
+    "Golden Retriever", "Polar Bear", "Hummingbird", "Sea Turtle", "Red Panda",
+    "Bald Eagle", "Jellyfish", "Armadillo"
+  ],
+  "Places": [
+    "Grand Canyon", "Eiffel Tower", "Niagara Falls", "Amusement Park", "Public Library",
+    "Movie Theater", "Shopping Mall", "Rocky Mountains", "Great Barrier Reef", "Haunted House",
+    "Bowling Alley", "Ice Skating Rink", "Water Park", "Desert Island", "Space Station"
+  ],
+  "Things": [
+    "Umbrella", "Skateboard", "Toothbrush", "Refrigerator", "Headphones", "Hot Air Balloon",
+    "Trampoline", "Rubber Duck", "Alarm Clock", "Treasure Chest", "Paper Airplane",
+    "Disco Ball", "Snow Globe", "Lava Lamp", "Fidget Spinner"
+  ],
+  "Sayings": [
+    "Break a Leg", "Piece of Cake", "Under the Weather", "Spill the Beans",
+    "Once in a Blue Moon", "Hit the Sack", "Better Late Than Never", "The Early Bird Gets the Worm",
+    "Cat Got Your Tongue", "Bite the Bullet", "Cold Feet", "Raining Cats and Dogs",
+    "Actions Speak Louder Than Words", "When Pigs Fly", "Time Flies"
+  ],
+  "Hobbies & Activities": [
+    "Rock Climbing", "Scuba Diving", "Knitting", "Photography", "Gardening", "Skydiving",
+    "Bird Watching", "Video Games", "Board Games", "Snowboarding", "Karaoke Night",
+    "Road Trip", "Camping", "Baking Bread", "Stargazing"
+  ]
+}

@@ -1,0 +1,290 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Hangman Control Panel</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<style>
+  :root { --bg: #f4f2fa; --card: #fff; --ink: #1d1838; --muted: #6b6588; --line: #e2def0;
+          --accent: #5b3fd1; --good: #1a9e64; --bad: #d63a40; --warn: #b7791f; }
+  * { box-sizing: border-box; }
+  body { margin: 0; font: 15px/1.45 system-ui, sans-serif; background: var(--bg); color: var(--ink); }
+  main { max-width: 1100px; margin: 0 auto; padding: 20px; display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
+  @media (max-width: 800px) { main { grid-template-columns: 1fr; } }
+  h1 { grid-column: 1 / -1; margin: 0; font-size: 22px; display: flex; justify-content: space-between; align-items: center; }
+  h1 a { font-size: 14px; font-weight: normal; color: var(--accent); }
+  section { background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 16px; }
+  section.wide { grid-column: 1 / -1; }
+  h2 { margin: 0 0 12px; font-size: 13px; text-transform: uppercase; letter-spacing: .06em; color: var(--muted); }
+  .row { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; margin-bottom: 8px; }
+  input { font: inherit; padding: 8px 10px; border: 1px solid var(--line); border-radius: 8px; min-width: 0; }
+  input[type=number] { width: 80px; }
+  button { font: inherit; padding: 8px 14px; border: 0; border-radius: 8px; background: var(--accent); color: #fff; cursor: pointer; }
+  button.secondary { background: #ebe7f8; color: var(--ink); }
+  button.danger { background: var(--bad); }
+  button:disabled { opacity: .5; cursor: default; }
+  .answer { font-size: 26px; font-weight: 700; letter-spacing: 2px; margin: 4px 0; }
+  .masked { font: 22px/1.3 ui-monospace, monospace; letter-spacing: 4px; }
+  .meta { color: var(--muted); }
+  .pill { display: inline-block; padding: 2px 10px; border-radius: 999px; font-size: 13px; font-weight: 600; }
+  .pill.connected { background: #d9f5e8; color: var(--good); }
+  .pill.connecting, .pill.retrying { background: #fcefd6; color: var(--warn); }
+  .pill.disconnected { background: #eee; color: var(--muted); }
+  table { width: 100%; border-collapse: collapse; }
+  td { padding: 4px 6px; border-bottom: 1px solid var(--line); }
+  td.num { text-align: right; }
+  ul.feed { list-style: none; padding: 0; margin: 0; }
+  ul.feed li { padding: 3px 0; border-bottom: 1px solid var(--line); }
+  .tag { display: inline-flex; gap: 6px; align-items: center; background: #ebe7f8; padding: 3px 8px; border-radius: 6px; margin: 2px; }
+  .tag button { padding: 0 6px; background: none; color: var(--bad); }
+  #toast { position: fixed; bottom: 20px; left: 50%; transform: translateX(-50%); background: var(--ink); color: #fff;
+           padding: 10px 16px; border-radius: 8px; opacity: 0; transition: opacity .2s; pointer-events: none; }
+  #toast.show { opacity: 1; }
+  label { color: var(--muted); }
+  .subjects { display: grid; grid-template-columns: repeat(auto-fill, minmax(210px, 1fr)); gap: 8px; }
+  .subject { display: flex; align-items: center; gap: 8px; padding: 8px 10px; border: 1px solid var(--line); border-radius: 8px; color: var(--ink); cursor: pointer; }
+  .subject.on { border-color: var(--accent); background: #f1edff; }
+  .subject input { accent-color: var(--accent); width: 18px; height: 18px; }
+  .subject .meta { margin-left: auto; font-size: 13px; }
+</style>
+</head>
+<body>
+<main>
+  <h1>Hangman control panel <a href="/overlay" target="_blank">Open overlay ↗</a></h1>
+
+  <section class="wide">
+    <h2>Current round</h2>
+    <div class="meta"><span id="roundInfo"></span></div>
+    <div class="answer" id="answer">—</div>
+    <div class="masked" id="masked"></div>
+    <div class="meta" id="wrong"></div>
+    <div class="row" style="margin-top:12px">
+      <button id="next">New random round</button>
+      <button class="secondary" id="hint">Give a hint</button>
+      <button class="danger" id="reveal">Reveal answer</button>
+    </div>
+    <div class="row">
+      <input id="customPhrase" placeholder="Your own phrase…" style="flex:2">
+      <input id="customCategory" placeholder="Category (optional)" style="flex:1">
+      <button class="secondary" id="custom">Start with this phrase</button>
+    </div>
+  </section>
+
+  <section class="wide">
+    <h2>Subjects</h2>
+    <p class="meta" style="margin:0 0 10px">Random rounds use only the ticked subjects. Changes apply from the next round.</p>
+    <div id="subjects" class="subjects"></div>
+    <div class="row" style="margin-top:10px">
+      <button class="secondary" id="subjectsAll">Tick all</button>
+      <button class="secondary" id="subjectsNext">Start a new round now</button>
+      <span class="meta" id="subjectsInfo"></span>
+    </div>
+  </section>
+
+  <section>
+    <h2>TikTok LIVE</h2>
+    <div class="row"><span class="pill disconnected" id="ttState">disconnected</span><span class="meta" id="ttMsg"></span></div>
+    <div class="row">
+      <input id="ttUser" placeholder="your TikTok username" style="flex:1">
+      <button id="ttConnect">Connect</button>
+      <button class="secondary" id="ttDisconnect">Disconnect</button>
+    </div>
+    <p class="meta" style="margin:0">Go live first, then connect. If you aren't live yet, it keeps retrying.</p>
+  </section>
+
+  <section>
+    <h2>Test chat (pretend to be a viewer)</h2>
+    <div class="row">
+      <input id="simName" value="tester" style="width:110px">
+      <input id="simText" placeholder="type a letter or the answer, press Enter" style="flex:1">
+    </div>
+    <div class="row">
+      <button class="secondary" id="simRandom">Random viewer guesses a letter</button>
+      <span class="meta" id="simResult"></span>
+    </div>
+  </section>
+
+  <section>
+    <h2>Chat activity</h2>
+    <ul class="feed" id="feed"></ul>
+  </section>
+
+  <section>
+    <h2>Settings</h2>
+    <div class="row"><button class="secondary" id="soundTest">🔊 Play test sound on the overlay</button></div>
+    <div class="row"><label style="width:220px">Wrong guesses allowed</label><input type="number" min="1" max="12" id="maxLives"></div>
+    <div class="row"><label style="width:220px">Cooldown per viewer (seconds)</label><input type="number" min="0" step="0.5" id="cooldownSec"></div>
+    <div class="row"><label style="width:220px">Next round after (seconds, 0 = manual)</label><input type="number" min="0" id="autoNextSec"></div>
+    <button class="secondary" id="saveSettings">Save settings</button>
+  </section>
+
+  <section>
+    <h2>Scores: this stream</h2>
+    <table id="session"></table>
+    <div class="row" style="margin-top:10px"><button class="secondary" id="resetSession">Reset this stream's scores</button></div>
+  </section>
+
+  <section>
+    <h2>Scores: all time</h2>
+    <table id="allTime"></table>
+  </section>
+
+  <section class="wide">
+    <h2>Ignored users</h2>
+    <div class="row">
+      <input id="banUser" placeholder="username (from the @handle)">
+      <button class="secondary" id="ban">Ignore this user's guesses</button>
+    </div>
+    <div id="banned"></div>
+  </section>
+</main>
+<div id="toast"></div>
+
+<script>
+  const $ = (id) => document.getElementById(id);
+  let ws, state;
+
+  const cmd = (name, extra = {}) => ws?.readyState === 1 && ws.send(JSON.stringify({ type: 'cmd', cmd: name, ...extra }));
+  function toast(text) {
+    $('toast').textContent = text;
+    $('toast').classList.add('show');
+    clearTimeout(toast.t);
+    toast.t = setTimeout(() => $('toast').classList.remove('show'), 2200);
+  }
+
+  function rows(table, list, withBan) {
+    table.replaceChildren();
+    if (list.length === 0) {
+      const tr = table.insertRow(); tr.insertCell().textContent = 'Nobody yet'; return;
+    }
+    list.forEach((p, i) => {
+      const tr = table.insertRow();
+      tr.insertCell().textContent = `${i + 1}. ${p.name}`;
+      tr.insertCell().textContent = `@${p.id}`;
+      tr.cells[1].className = 'meta';
+      const pts = tr.insertCell(); pts.className = 'num'; pts.textContent = `${p.points} pts`;
+      const wins = tr.insertCell(); wins.className = 'num'; wins.textContent = `${p.wins} 🏆`;
+    });
+  }
+
+  const feedText = (f) => ({
+    correct: `✅ ${f.user} guessed ${f.letter}${f.count > 1 ? ` (×${f.count})` : ''}`,
+    wrong: `❌ ${f.user} guessed ${f.letter}`,
+    hint: `💡 Hint revealed ${f.letter}`,
+    solved: `🎉 ${f.user} solved it`,
+    'solve-fail': `🤔 ${f.user} tried to solve`,
+  }[f.type] ?? '');
+
+  function renderSubjects(list) {
+    const box = $('subjects');
+    box.replaceChildren();
+    for (const c of list) {
+      const label = Object.assign(document.createElement('label'), { className: 'subject' + (c.enabled ? ' on' : '') });
+      const cb = Object.assign(document.createElement('input'), { type: 'checkbox', checked: c.enabled, value: c.name });
+      cb.onchange = () => {
+        const chosen = [...box.querySelectorAll('input:checked')].map((i) => i.value);
+        if (chosen.length === 0) { cb.checked = true; return toast('Pick at least one subject'); }
+        cmd('categories', { categories: chosen });
+      };
+      label.append(cb, document.createTextNode(c.name), Object.assign(document.createElement('span'), { className: 'meta', textContent: `${c.count}` }));
+      box.append(label);
+    }
+    const on = list.filter((c) => c.enabled);
+    $('subjectsInfo').textContent = `${on.length} of ${list.length} subjects · ${on.reduce((n, c) => n + c.count, 0)} phrases`;
+  }
+
+  function render(s) {
+    state = s;
+    renderSubjects(s.categories ?? []);
+    $('roundInfo').textContent = `Round ${s.roundNumber} · ${s.category ?? ''} · ${s.status.toUpperCase()}`;
+    $('answer').textContent = s.answer ?? '—';
+    $('masked').textContent = s.masked.map((c) => c ?? '_').join('');
+    $('wrong').textContent = `Wrong: ${s.wrong.join(' ') || 'none'} (${s.wrong.length}/${s.maxLives})`;
+    $('hint').disabled = $('reveal').disabled = s.status !== 'playing';
+
+    const feed = $('feed'); feed.replaceChildren();
+    if (s.feed.length === 0) feed.append(Object.assign(document.createElement('li'), { className: 'meta', textContent: 'No guesses yet this round' }));
+    for (const f of s.feed) feed.append(Object.assign(document.createElement('li'), { textContent: feedText(f) }));
+
+    rows($('session'), s.sessionBoard);
+    rows($('allTime'), s.allTime);
+
+    for (const k of ['maxLives', 'cooldownSec', 'autoNextSec']) {
+      if (document.activeElement !== $(k)) $(k).value = s.settings[k];
+    }
+
+    const banned = $('banned'); banned.replaceChildren();
+    if (s.banned.length === 0) banned.append(Object.assign(document.createElement('span'), { className: 'meta', textContent: 'Nobody' }));
+    for (const id of s.banned) {
+      const tag = Object.assign(document.createElement('span'), { className: 'tag', textContent: `@${id}` });
+      const x = Object.assign(document.createElement('button'), { textContent: '✕', title: 'Stop ignoring' });
+      x.onclick = () => cmd('unban', { user: id });
+      tag.append(x); banned.append(tag);
+    }
+  }
+
+  function renderTikTok(st) {
+    $('ttState').className = `pill ${st.state}`;
+    $('ttState').textContent = st.state;
+    $('ttMsg').textContent = [st.username && `@${st.username}`, st.message].filter(Boolean).join(' · ');
+  }
+
+  const simResults = {
+    correct: '✅ correct', wrong: '❌ wrong', duplicate: 'already guessed (ignored)', cooldown: 'too fast: cooldown',
+    ignored: 'not a guess (ignored)', solved: '🎉 solved', 'solve-fail': 'wrong solve attempt', 'not-playing': 'round is over',
+    banned: 'that user is ignored',
+  };
+
+  // ---------- buttons ----------
+  $('next').onclick = () => cmd('newRound');
+  $('hint').onclick = () => cmd('hint');
+  $('reveal').onclick = () => confirm('Reveal the answer and end this round?') && cmd('reveal');
+  $('custom').onclick = () => {
+    const phrase = $('customPhrase').value.trim();
+    if (!phrase) return toast('Type a phrase first');
+    cmd('newRound', { phrase, category: $('customCategory').value.trim() });
+    $('customPhrase').value = ''; $('customCategory').value = '';
+  };
+  $('ttConnect').onclick = () => $('ttUser').value.trim() ? cmd('connect', { username: $('ttUser').value }) : toast('Enter your username');
+  $('ttDisconnect').onclick = () => cmd('disconnect');
+  $('simText').onkeydown = (e) => {
+    if (e.key !== 'Enter' || !e.target.value.trim()) return;
+    cmd('chat', { name: $('simName').value, text: e.target.value });
+    e.target.value = '';
+  };
+  $('simRandom').onclick = () => {
+    const left = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ'.split('').filter((c) => !state?.guessed.includes(c));
+    if (!left.length) return;
+    const name = ['sunny_day', 'pixelpanda', 'grandma_gamer', 'taco_tuesday', 'k8lyn', 'mr_whiskers'][Math.floor(Math.random() * 6)];
+    cmd('chat', { name, text: left[Math.floor(Math.random() * left.length)] });
+  };
+  $('saveSettings').onclick = () => {
+    cmd('settings', { settings: { maxLives: $('maxLives').value, cooldownSec: $('cooldownSec').value, autoNextSec: $('autoNextSec').value } });
+    toast('Settings saved');
+  };
+  $('soundTest').onclick = () => { cmd('soundTest'); toast('Sent: listen for a ding from the overlay'); };
+  $('subjectsAll').onclick = () => cmd('categories', { categories: (state?.categories ?? []).map((c) => c.name) });
+  $('subjectsNext').onclick = () => cmd('newRound');
+  $('resetSession').onclick = () => confirm("Reset this stream's scores? (All-time scores stay.)") && cmd('resetSession');
+  $('ban').onclick = () => { if ($('banUser').value.trim()) { cmd('ban', { user: $('banUser').value.trim() }); $('banUser').value = ''; } };
+
+  // ---------- connection ----------
+  function connect() {
+    ws = new WebSocket(`ws://${location.host}/ws`);
+    ws.onopen = () => ws.send(JSON.stringify({ type: 'hello', role: 'control' }));
+    ws.onmessage = (m) => {
+      const msg = JSON.parse(m.data);
+      if (msg.type === 'state') render(msg.state);
+      if (msg.type === 'tiktok') {
+        renderTikTok(msg.status);
+        if (msg.lastUsername && !$('ttUser').value) $('ttUser').value = msg.lastUsername;
+      }
+      if (msg.type === 'chatResult') $('simResult').textContent = simResults[msg.result.result] ?? msg.result.result;
+      if (msg.type === 'error') toast(msg.message);
+    };
+    ws.onclose = () => { renderTikTok({ state: 'disconnected', message: 'Server not running?' }); setTimeout(connect, 1500); };
+  }
+  connect();
+</script>
+</body>
+</html>

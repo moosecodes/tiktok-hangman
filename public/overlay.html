@@ -1,0 +1,623 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Hangman Overlay</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<style>
+  :root {
+    --bg1: #1b1240; --bg2: #3a1d6e;
+    --ink: #ffffff; --muted: #b9b0de;
+    --accent: #ffd23f; --good: #3ddc97; --bad: #ff5a5f;
+    --tile: #ffffff; --tile-ink: #1b1240;
+    --panel: rgba(255, 255, 255, 0.08);
+    --font: "Arial Rounded MT Bold", "Nunito", "Segoe UI", system-ui, sans-serif;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html, body { width: 100%; height: 100%; overflow: hidden; }
+  body { background: #000; font-family: var(--font); color: var(--ink); }
+  body.transparent { background: transparent; }
+  body.green { background: #00ff00; }
+
+  /* The stage is always 1920x1080 (16:9) and scaled to fit the window. */
+  #stage {
+    position: absolute; left: 50%; top: 50%;
+    width: 1920px; height: 1080px;
+    transform-origin: center center;
+    background: radial-gradient(ellipse at top, var(--bg2), var(--bg1) 70%);
+    padding: 36px 60px 40px;
+    display: grid;
+    grid-template-columns: 380px minmax(0, 1fr) 520px;
+    grid-template-rows: auto minmax(0, 1fr) auto;
+    gap: 26px 40px;
+  }
+  body.transparent #stage, body.green #stage { background: transparent; }
+  body.transparent .panel, body.green .panel { background: rgba(20, 12, 50, 0.82); }
+
+  header { grid-column: 1 / -1; display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; }
+  h1 { font-size: 72px; letter-spacing: 6px; color: var(--accent); text-shadow: 0 6px 0 rgba(0,0,0,.35); }
+  .round { font-size: 36px; color: var(--muted); text-align: right; }
+  .category {
+    font-size: 42px; padding: 12px 40px; border-radius: 999px;
+    background: var(--accent); color: var(--tile-ink);
+  }
+
+  .left { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 18px; min-height: 0; }
+  #gallows { width: 300px; height: 330px; flex: none; }
+  #gallows .frame { stroke: var(--muted); stroke-width: 10; stroke-linecap: round; fill: none; }
+  #gallows .part { stroke: var(--ink); stroke-width: 10; stroke-linecap: round; fill: none; opacity: 0; stroke-dasharray: 300; }
+  #gallows .part.on { opacity: 1; animation: draw .5s ease-out; }
+  @keyframes draw { from { stroke-dashoffset: 300; } to { stroke-dashoffset: 0; } }
+  .shake { animation: shake .45s; }
+  @keyframes shake { 20%,60% { transform: translateX(-14px); } 40%,80% { transform: translateX(14px); } }
+  .hearts { font-size: 42px; letter-spacing: 4px; text-align: center; line-height: 1.2; }
+  .hearts .lost { filter: grayscale(1); opacity: .3; }
+
+  #phrase {
+    width: 100%; height: 100%; min-height: 0;
+    display: flex; flex-wrap: wrap; justify-content: center; align-content: center;
+    column-gap: var(--word-gap); row-gap: var(--row-gap);
+  }
+  .word { display: flex; gap: var(--tile-gap); }
+  .tile {
+    width: var(--tile-w); height: calc(var(--tile-w) * 1.25);
+    border-radius: calc(var(--tile-w) * 0.15); display: grid; place-items: center;
+    font-size: calc(var(--tile-w) * 0.72); color: var(--tile-ink);
+    background: var(--tile); box-shadow: 0 6px 0 rgba(0,0,0,.35);
+  }
+  .tile.hidden { background: rgba(255,255,255,.14); box-shadow: inset 0 -6px 0 rgba(255,255,255,.35); }
+  .tile.punct { background: none; box-shadow: none; color: var(--ink); width: auto; }
+  .tile.missed { background: var(--bad); color: #fff; }
+  .tile.pop { animation: pop .5s ease-out; }
+  @keyframes pop { 0% { transform: rotateX(90deg); } 70% { transform: rotateX(-15deg) scale(1.12); } 100% { transform: none; } }
+
+  .right { display: flex; flex-direction: column; min-height: 0; }
+  .panel { background: var(--panel); border-radius: 26px; padding: 22px 28px; }
+  .right .panel { flex: 1; min-height: 0; overflow: hidden; display: flex; flex-direction: column; }
+  .left .feed { width: 100%; padding: 16px 22px; }
+  .left .feed h2 { font-size: 24px; margin-bottom: 8px; }
+  .left .feed li { font-size: 26px; }
+
+  /* Scoreboard */
+  .board-head { display: flex; justify-content: space-between; align-items: baseline; }
+  .board-head .count { font-size: 24px; color: var(--muted); }
+  .cols, #board li { display: grid; grid-template-columns: 44px minmax(0, 1fr) 64px 72px; align-items: center; column-gap: 8px; }
+  .cols { font-size: 20px; color: var(--muted); letter-spacing: 1px; padding: 0 10px 6px; border-bottom: 2px solid rgba(255,255,255,.15); margin-bottom: 8px; }
+  .cols span:nth-child(n+3), #board .wins, #board .pts { text-align: right; }
+  #board { flex: 1; min-height: 0; gap: 4px !important; }
+  #board li { height: 46px; padding: 0 10px; border-radius: 10px; font-size: 28px; }
+  #board li:nth-child(odd) { background: rgba(255,255,255,.05); }
+  #board .rank { color: var(--muted); }
+  #board .name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  #board .wins { font-size: 24px; color: var(--muted); }
+  #board .pts { color: var(--accent); }
+  #board li.flash { animation: flash 2.2s ease-out; }
+  @keyframes flash { 0%, 40% { background: var(--good); color: var(--tile-ink); transform: scale(1.04); } }
+  #board li.flash .pts, #board li.flash .rank, #board li.flash .wins { color: inherit; }
+  #board .empty { display: block; color: var(--muted); font-size: 26px; background: none; height: auto; line-height: 1.4; }
+  .board-page { text-align: center; font-size: 22px; color: var(--muted); margin-top: 6px; min-height: 28px; }
+  .panel h2 { font-size: 28px; color: var(--muted); margin-bottom: 14px; letter-spacing: 2px; }
+  .panel ol, .panel ul { list-style: none; display: flex; flex-direction: column; gap: 10px; }
+  .panel li { font-size: 30px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .feed li { animation: slidein .35s ease-out; }
+  @keyframes slidein { from { opacity: 0; transform: translateX(-30px); } }
+
+  .bottom { grid-column: 1 / -1; display: flex; flex-direction: column; align-items: center; gap: 18px; }
+  #keys { display: grid; grid-template-columns: repeat(26, 60px); gap: 8px; }
+  .key {
+    height: 72px; border-radius: 12px; display: grid; place-items: center;
+    font-size: 36px; background: var(--panel); color: var(--ink);
+  }
+  .key { cursor: pointer; user-select: none; transition: transform .1s; }
+  .key.open:hover { transform: translateY(-4px); outline: 3px solid var(--accent); }
+  .key.open:active { transform: translateY(1px) scale(.96); }
+  .key.good, .key.bad, .key.locked { cursor: default; }
+  .key.good { background: var(--good); color: var(--tile-ink); }
+  .key.bad { background: var(--bad); color: #fff; opacity: .7; }
+  .how { font-size: 34px; color: var(--ink); text-align: center; }
+  .how b { color: var(--accent); }
+
+
+  /* ---------- Sunset theme (default; ?theme=classic for the plain purple look) ---------- */
+  body.sunset {
+    --ink: #ffffff; --muted: #ffd3ec;
+    --accent: #ff3ea5; --accent2: #2de2e6; --sun: #ffb347;
+    --good: #2de2e6; --bad: #ff4d5e;
+    --tile: #fff8f0; --tile-ink: #1a0b33;
+    --panel: rgba(20, 6, 44, 0.66);
+    --font: "Avenir Next Condensed", "Futura", "Arial Narrow", "Segoe UI", system-ui, sans-serif;
+  }
+  body.sunset #stage {
+    background: linear-gradient(180deg, #0f0428 0%, #2c0a52 30%, #7a1270 52%, #d8306b 70%, #ff7a3d 86%, #ffb347 100%);
+    font-weight: 700;
+  }
+  body.sunset #stage > :not(#scene) { position: relative; z-index: 1; }
+  body.sunset #stage > #banner { position: absolute; z-index: 5; }
+  #scene { display: none; }
+  body.sunset #scene { display: block; position: absolute; inset: 0; overflow: hidden; pointer-events: none; z-index: 0; }
+  body.transparent #scene, body.green #scene { display: none !important; }
+  .sun {
+    position: absolute; left: 50%; bottom: 150px; width: 640px; height: 640px; margin-left: -320px;
+    border-radius: 50%;
+    background: linear-gradient(180deg, #ffe66d 0%, #ffb347 40%, #ff3ea5 100%);
+    -webkit-mask: linear-gradient(180deg, #000 0 52%, transparent 52% 56%, #000 56% 64%, transparent 64% 69%, #000 69% 76%, transparent 76% 82%, #000 82% 88%, transparent 88% 95%, #000 95%);
+            mask: linear-gradient(180deg, #000 0 52%, transparent 52% 56%, #000 56% 64%, transparent 64% 69%, #000 69% 76%, transparent 76% 82%, #000 82% 88%, transparent 88% 95%, #000 95%);
+    filter: drop-shadow(0 0 60px rgba(255, 120, 80, .8));
+    opacity: .85;
+  }
+  .sea {
+    position: absolute; left: 0; right: 0; bottom: 0; height: 150px;
+    background:
+      repeating-linear-gradient(180deg, rgba(255,255,255,.18) 0 3px, transparent 3px 18px),
+      linear-gradient(180deg, #4a0f5e, #12052a);
+  }
+  .palm { position: absolute; bottom: 110px; width: 520px; height: 900px; fill: #12052a; }
+  .palm.l { left: -150px; }
+  .palm.r { right: -150px; transform: scaleX(-1); }
+  .skyline { position: absolute; left: 0; right: 0; bottom: 150px; height: 130px; fill: #1d0838; opacity: .9; }
+
+  body.sunset h1 {
+    font-style: italic; font-weight: 900; font-size: 80px; letter-spacing: 4px; color: #fff;
+    text-shadow: 0 0 10px var(--accent), 0 0 28px var(--accent), 5px 5px 0 var(--accent2);
+  }
+  body.sunset .round { color: #fff; text-shadow: 0 0 12px var(--accent2); }
+  body.sunset .category {
+    background: linear-gradient(90deg, var(--accent), var(--sun)); color: #1a0b33;
+    font-style: italic; box-shadow: 0 0 24px rgba(255, 62, 165, .7); text-transform: uppercase; letter-spacing: 2px;
+  }
+  body.sunset #gallows .frame { stroke: #ffffff; filter: drop-shadow(0 0 8px var(--accent2)); }
+  body.sunset #gallows .part { stroke: var(--accent); filter: drop-shadow(0 0 8px var(--accent)); }
+  body.sunset .tile { box-shadow: 0 6px 0 rgba(26, 11, 51, .55), 0 0 18px rgba(255, 179, 71, .35); }
+  body.sunset .tile.hidden {
+    background: rgba(20, 6, 44, .7); border: 3px solid var(--accent2);
+    box-shadow: 0 0 14px rgba(45, 226, 230, .55), inset 0 0 12px rgba(45, 226, 230, .25);
+  }
+  body.sunset .tile.punct { border: 0; }
+  body.sunset .panel { border: 2px solid rgba(255, 62, 165, .55); box-shadow: 0 0 24px rgba(255, 62, 165, .25); backdrop-filter: blur(4px); }
+  body.sunset .panel h2 { color: var(--accent2); font-style: italic; }
+  body.sunset #board .pts { color: var(--sun); }
+  body.sunset .cols { border-color: rgba(45, 226, 230, .4); }
+  body.sunset .key { background: rgba(20, 6, 44, .72); border: 2px solid rgba(255, 255, 255, .25); }
+  body.sunset .key.good { background: var(--accent2); color: #1a0b33; border-color: var(--accent2); box-shadow: 0 0 14px var(--accent2); }
+  body.sunset .key.bad { background: var(--bad); border-color: var(--bad); }
+  body.sunset .how { text-shadow: 0 2px 8px rgba(0,0,0,.8); }
+  body.sunset .how b { color: var(--accent2); }
+  body.sunset #banner {
+    background: rgba(15, 4, 40, .94); border-color: var(--accent);
+    box-shadow: 0 0 40px var(--accent), 0 30px 80px rgba(0,0,0,.6);
+  }
+  body.sunset #banner .big { color: #fff; font-style: italic; text-shadow: 0 0 14px var(--accent), 0 0 34px var(--accent), 5px 5px 0 var(--accent2); }
+  body.sunset #banner.lost { border-color: var(--bad); box-shadow: 0 0 40px var(--bad); }
+  body.sunset #banner.lost .big { text-shadow: 0 0 14px var(--bad), 0 0 34px var(--bad); }
+
+  /* End-of-round card */
+  #banner {
+    position: absolute; left: 400px; right: 400px; top: 250px;
+    background: var(--bg1); border: 6px solid var(--accent); border-radius: 36px;
+    padding: 50px 40px; text-align: center;
+    box-shadow: 0 30px 80px rgba(0,0,0,.6);
+    display: none;
+  }
+  #banner.show { display: block; animation: bannerIn .5s cubic-bezier(.2,1.6,.5,1); }
+  @keyframes bannerIn { from { transform: scale(.6); opacity: 0; } }
+  #banner .big { font-size: 96px; color: var(--accent); }
+  #banner.lost { border-color: var(--bad); }
+  #banner.lost .big { color: var(--bad); }
+  #banner .who { font-size: 54px; margin-top: 18px; }
+  #banner .answer { font-size: 60px; margin-top: 28px; color: var(--ink); }
+  #banner .next { font-size: 36px; margin-top: 30px; color: var(--muted); }
+
+  #soundHint {
+    position: absolute; top: 20px; left: 50%; transform: translateX(-50%); z-index: 10;
+    font-size: 24px; background: rgba(0,0,0,.75); color: #fff; padding: 8px 18px; border-radius: 10px;
+    display: none; cursor: pointer;
+  }
+  #offline {
+    position: absolute; top: 20px; right: 20px; font-size: 26px;
+    background: var(--bad); padding: 8px 18px; border-radius: 10px; display: none;
+  }
+</style>
+</head>
+<body>
+<div id="stage">
+  <div id="scene" aria-hidden="true">
+    <div class="sun"></div>
+    <svg class="skyline" viewBox="0 0 1920 130" preserveAspectRatio="none">
+      <path d="M0 130 V90 H90 V60 H130 V95 H220 V40 H260 V20 H290 V40 H320 V85 H420 V70 H470 V100 H560 V55 H610 V100 H1300 V65 H1350 V30 H1380 V65 H1420 V95 H1520 V50 H1570 V80 H1660 V35 H1700 V15 H1720 V35 H1760 V90 H1850 V70 H1920 V130 Z" />
+    </svg>
+    <div class="sea"></div>
+    <svg class="palm l" viewBox="0 0 520 900" aria-hidden="true">
+      <path d="M262 900 C250 700 240 520 272 300 L292 302 C268 520 282 700 300 900 Z" />
+      <path d="M282 300 C210 230 110 240 30 300 C120 250 200 262 282 310 Z" />
+      <path d="M282 300 C230 200 150 150 60 160 C150 180 220 230 280 312 Z" />
+      <path d="M282 300 C290 200 260 110 200 50 C250 130 270 210 276 306 Z" />
+      <path d="M282 300 C340 210 420 180 500 200 C420 210 350 250 288 312 Z" />
+      <path d="M282 300 C360 280 440 310 510 380 C430 330 360 315 286 314 Z" />
+      <path d="M282 300 C240 330 200 400 190 470 C220 400 250 350 290 316 Z" />
+      <circle cx="270" cy="318" r="12" /><circle cx="292" cy="322" r="11" /><circle cx="280" cy="336" r="10" />
+    </svg>
+    <svg class="palm r" viewBox="0 0 520 900" aria-hidden="true">
+      <path d="M262 900 C250 700 240 520 272 300 L292 302 C268 520 282 700 300 900 Z" />
+      <path d="M282 300 C210 230 110 240 30 300 C120 250 200 262 282 310 Z" />
+      <path d="M282 300 C230 200 150 150 60 160 C150 180 220 230 280 312 Z" />
+      <path d="M282 300 C290 200 260 110 200 50 C250 130 270 210 276 306 Z" />
+      <path d="M282 300 C340 210 420 180 500 200 C420 210 350 250 288 312 Z" />
+      <path d="M282 300 C360 280 440 310 510 380 C430 330 360 315 286 314 Z" />
+      <path d="M282 300 C240 330 200 400 190 470 C220 400 250 350 290 316 Z" />
+      <circle cx="270" cy="318" r="12" /><circle cx="292" cy="322" r="11" /><circle cx="280" cy="336" r="10" />
+    </svg>
+  </div>
+  <header>
+    <h1>HANGMAN</h1>
+    <div class="category" id="category">Loading…</div>
+    <div class="round" id="round"></div>
+  </header>
+
+  <div class="left">
+    <svg id="gallows" viewBox="0 0 300 330">
+      <path class="frame" d="M20 315 H200 M60 315 V20 H200 V55 M60 75 L105 20" />
+      <circle class="part" cx="200" cy="90" r="34" />
+      <path class="part" d="M200 124 V215" />
+      <path class="part" d="M200 145 L158 190" />
+      <path class="part" d="M200 145 L242 190" />
+      <path class="part" d="M200 215 L165 280" />
+      <path class="part" d="M200 215 L235 280" />
+    </svg>
+    <div class="hearts" id="hearts"></div>
+    <div class="panel feed">
+      <h2>LATEST GUESSES</h2>
+      <ul id="feed"></ul>
+    </div>
+  </div>
+
+  <div id="phrase"></div>
+
+  <div class="right">
+    <div class="panel">
+      <div class="board-head"><h2>SCOREBOARD</h2><span class="count" id="playerCount"></span></div>
+      <div class="cols"><span>#</span><span>PLAYER</span><span>WINS</span><span>PTS</span></div>
+      <ol id="board"></ol>
+      <div class="board-page" id="boardPage"></div>
+    </div>
+  </div>
+
+  <div class="bottom">
+    <div id="keys"></div>
+    <div class="how">Type a <b>letter</b> in chat to guess &nbsp;·&nbsp; Type the <b>whole answer</b> to solve</div>
+  </div>
+
+  <div id="banner">
+    <div class="big" id="bannerBig"></div>
+    <div class="who" id="bannerWho"></div>
+    <div class="answer" id="bannerAnswer"></div>
+    <div class="next" id="bannerNext"></div>
+  </div>
+  <div id="offline">Reconnecting…</div>
+  <div id="soundHint">🔇 Click anywhere to turn on sound</div>
+</div>
+
+<script>
+  const params = new URLSearchParams(location.search);
+  if (params.get('theme') !== 'classic') document.body.classList.add('sunset');
+  if (params.get('bg') === 'transparent') document.body.classList.add('transparent');
+  if (params.get('bg') === 'green') document.body.classList.add('green');
+  const soundOn = params.get('sound') !== '0';            // ?sound=0 mutes
+  const volume = Math.min(1, Math.max(0, Number(params.get('volume') ?? 0.4)) || 0); // ?volume=0.3
+
+  const $ = (id) => document.getElementById(id);
+  const el = (tag, cls, text) => {
+    const n = document.createElement(tag);
+    if (cls) n.className = cls;
+    if (text != null) n.textContent = text;
+    return n;
+  };
+
+  // ---------- scale the 1920x1080 stage to the window ----------
+  function fit() {
+    const s = Math.min(innerWidth / 1920, innerHeight / 1080);
+    $('stage').style.transform = `translate(-50%, -50%) scale(${s})`;
+  }
+  addEventListener('resize', fit);
+  fit();
+
+  // ---------- keyboard ----------
+  const keys = {};
+  for (const c of 'ABCDEFGHIJKLMNOPQRSTUVWXYZ') {
+    keys[c] = el('div', 'key', c);
+    keys[c].onclick = () => hostGuess(c);
+    $('keys').append(keys[c]);
+  }
+
+  // ---------- rendering ----------
+  let prev = null;
+  let countdown = null;
+
+  function render(s) {
+    $('round').textContent = s.roundNumber ? `Round ${s.roundNumber}` : '';
+    $('category').textContent = s.category ?? 'Get ready…';
+
+    // gallows: spread the 6 body parts across however many lives there are
+    const parts = [...document.querySelectorAll('#gallows .part')];
+    const shown = s.wrong.length >= s.maxLives ? 6 : Math.floor((s.wrong.length * 6) / s.maxLives);
+    parts.forEach((p, i) => p.classList.toggle('on', i < shown));
+
+    const hearts = $('hearts');
+    hearts.replaceChildren();
+    for (let i = 0; i < s.maxLives; i++) hearts.append(el('span', i < s.maxLives - s.wrong.length ? '' : 'lost', '❤️'));
+
+    renderPhrase(s);
+
+    for (const [c, k] of Object.entries(keys)) {
+      k.className = 'key' + (s.wrong.includes(c) ? ' bad' : s.guessed.includes(c) ? ' good' : s.status === 'playing' ? ' open' : ' locked');
+    }
+
+    players = s.leaderboard;
+    renderBoard();
+
+    const feed = $('feed');
+    const oldKeys = new Set([...feed.children].map((n) => n.dataset.key));
+    feed.replaceChildren();
+    for (const f of s.feed.slice(0, 3)) {
+      const li = el('li', null, feedText(f));
+      li.dataset.key = `${f.at}-${f.type}-${f.user ?? ''}`;
+      if (oldKeys.has(li.dataset.key)) li.style.animation = 'none';
+      feed.append(li);
+    }
+
+    renderBanner(s);
+    prev = s;
+  }
+
+  function feedText(f) {
+    switch (f.type) {
+      case 'correct': return `✅ ${f.user}: ${f.letter}${f.count > 1 ? ` ×${f.count}` : ''}`;
+      case 'wrong': return `❌ ${f.user}: ${f.letter}`;
+      case 'hint': return `💡 Hint: ${f.letter}`;
+      case 'solved': return `🎉 ${f.user} solved it!`;
+      case 'solve-fail': return `🤔 ${f.user} tried to solve`;
+      default: return '';
+    }
+  }
+
+  function renderPhrase(s) {
+    const box = $('phrase');
+    const sameRound = prev && prev.roundNumber === s.roundNumber;
+    const words = [];
+    let cur = [];
+    s.masked.forEach((c, i) => {
+      if (c === ' ') { words.push(cur); cur = []; } else cur.push(i);
+    });
+    words.push(cur);
+
+    // tile size: the biggest tiles that fit every word on a line and every line in the box
+    const W = box.clientWidth || 860, H = box.clientHeight || 640;
+    let w = 110;
+    for (; w > 36; w -= 2) {
+      const gap = Math.round(w * 0.12), wordGap = Math.round(w * 0.6), rowGap = Math.round(w * 0.25);
+      let rows = 1, lineW = 0, ok = true;
+      for (const word of words) {
+        if (!word.length) continue;
+        const ww = word.length * (w + gap) - gap;
+        if (ww > W) { ok = false; break; }
+        if (lineW && lineW + wordGap + ww > W) { rows += 1; lineW = ww; } else lineW += (lineW ? wordGap : 0) + ww;
+      }
+      if (ok && rows * w * 1.25 + (rows - 1) * rowGap <= H) break;
+    }
+    box.style.setProperty('--tile-w', `${w}px`);
+    box.style.setProperty('--tile-gap', `${Math.round(w * 0.12)}px`);
+    box.style.setProperty('--word-gap', `${Math.round(w * 0.6)}px`);
+    box.style.setProperty('--row-gap', `${Math.round(w * 0.25)}px`);
+
+    box.replaceChildren();
+    for (const word of words) {
+      if (word.length === 0) continue;
+      const wd = el('div', 'word');
+      for (const i of word) {
+        const c = s.masked[i];
+        const isLetter = c === null || /[A-Z]/.test(c);
+        const t = el('div', 'tile', c ?? '');
+        if (!isLetter) t.classList.add('punct');
+        else if (c === null) t.classList.add('hidden');
+        else if (s.missed[i]) t.classList.add('missed');
+        if (sameRound && c !== null && prev.masked[i] === null) t.classList.add('pop');
+        wd.append(t);
+      }
+      box.append(wd);
+    }
+  }
+
+  function renderBanner(s) {
+    const b = $('banner');
+    clearInterval(countdown);
+    if (s.status !== 'won' && s.status !== 'lost') { b.className = ''; return; }
+    const wasShowing = b.classList.contains('show');
+    b.className = 'show' + (s.status === 'lost' ? ' lost' : '');
+    if (wasShowing) b.style.animation = 'none';
+    else b.style.animation = '';
+    $('bannerBig').textContent = s.status === 'won' ? 'SOLVED! 🎉' : 'OUT OF LIVES 💀';
+    $('bannerWho').textContent = s.status === 'won'
+      ? (s.winner ? `by ${s.winner}` : 'Nice teamwork!')
+      : 'The answer was';
+    $('bannerAnswer').textContent = s.masked.join('');
+    const tick = () => {
+      if (!s.nextAt) { $('bannerNext').textContent = 'Next round coming up…'; return; }
+      const secs = Math.max(0, Math.ceil((s.nextAt - Date.now()) / 1000));
+      $('bannerNext').textContent = `Next round in ${secs}`;
+    };
+    tick();
+    countdown = setInterval(tick, 250);
+  }
+
+
+  // ---------- scoreboard ----------
+  // Shows everyone who has played this stream. If there are more players than
+  // rows, it flips through pages; a player who just scored is flashed (and
+  // their page is shown).
+  let players = [];
+  let page = 0;
+  const flashUntil = new Map(); // userId -> time
+  const ROW = 50;               // row height + gap, px
+
+  function renderBoard() {
+    const board = $('board');
+    const perPage = Math.max(1, Math.floor((board.clientHeight || 500) / ROW));
+    const pages = Math.max(1, Math.ceil(players.length / perPage));
+    const now = Date.now();
+    const flashing = players.findIndex((p) => (flashUntil.get(p.id) ?? 0) > now);
+    if (flashing >= 0) page = Math.floor(flashing / perPage);
+    page = Math.min(page, pages - 1);
+
+    $('playerCount').textContent = players.length === 1 ? '1 player' : `${players.length} players`;
+    $('boardPage').textContent = pages > 1 ? `Page ${page + 1} of ${pages}` : '';
+
+    board.replaceChildren();
+    if (players.length === 0) {
+      board.append(el('li', 'empty', 'Guess a letter in chat to get on the board!'));
+      return;
+    }
+    players.slice(page * perPage, (page + 1) * perPage).forEach((p, j) => {
+      const i = page * perPage + j;
+      const li = el('li');
+      li.dataset.id = p.id;
+      li.append(
+        el('span', 'rank', ['🥇', '🥈', '🥉'][i] ?? `${i + 1}`),
+        el('span', 'name', p.name),
+        el('span', 'wins', p.wins ? `🏆${p.wins}` : ''),
+        el('span', 'pts', p.points),
+      );
+      const until = flashUntil.get(p.id) ?? 0;
+      if (until > now) {
+        li.classList.add('flash');
+        li.style.animationDelay = `${now - until + 2200 > 0 ? -(now - until + 2200) : 0}ms`; // resume, don't restart
+      }
+      board.append(li);
+    });
+  }
+
+  // Flip pages every 7 seconds when there are more players than fit.
+  setInterval(() => {
+    const anyFlash = [...flashUntil.values()].some((t) => t > Date.now());
+    if (!anyFlash) { page += 1; if (page * Math.max(1, Math.floor(($('board').clientHeight || 500) / ROW)) >= players.length) page = 0; }
+    renderBoard();
+  }, 7000);
+  addEventListener('resize', renderBoard);
+
+  // ---------- sound effects ----------
+  // All sounds are made in the browser (Web Audio), so there are no files to load.
+  let audio, master;
+  function audioReady() {
+    if (!soundOn) return false;
+    if (!audio) {
+      audio = new AudioContext();
+      master = audio.createGain();
+      master.gain.value = volume;
+      master.connect(audio.destination);
+    }
+    if (audio.state === 'suspended') audio.resume();
+    return audio.state === 'running';
+  }
+  // Browsers block sound until the page is clicked once. Show a hint until then.
+  function checkSound() {
+    if (!soundOn) return;
+    audioReady();
+    setTimeout(() => { $('soundHint').style.display = audio.state === 'running' ? 'none' : 'block'; }, 300);
+  }
+  addEventListener('pointerdown', checkSound);
+  addEventListener('keydown', checkSound);
+  checkSound();
+
+  /** One note: frequency (or [from, to] slide), start offset, length, wave, loudness. */
+  function note(freq, at = 0, dur = 0.15, type = 'sine', gain = 0.5, filterHz = 0) {
+    if (!audioReady()) return;
+    const t = audio.currentTime + at;
+    const o = audio.createOscillator(), g = audio.createGain();
+    o.type = type;
+    const [f0, f1] = Array.isArray(freq) ? freq : [freq, freq];
+    o.frequency.setValueAtTime(f0, t);
+    if (f1 !== f0) o.frequency.exponentialRampToValueAtTime(f1, t + dur);
+    g.gain.setValueAtTime(0.0001, t);
+    g.gain.exponentialRampToValueAtTime(gain, t + 0.01);
+    g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+    let out = o.connect(g);
+    if (filterHz) {
+      const f = audio.createBiquadFilter();
+      f.type = 'lowpass'; f.frequency.value = filterHz;
+      out = out.connect(f);
+    }
+    out.connect(master);
+    o.start(t); o.stop(t + dur + 0.05);
+  }
+
+  // Soft, short sounds: rounded waves (sine/triangle), low volume, gentle fades.
+  const sfx = {
+    // soft two-note chime, plus a faint tap for each extra copy of the letter
+    correct(count = 1) {
+      note(1047, 0, 0.22, 'sine', 0.16);
+      note(1568, 0.07, 0.3, 'sine', 0.12);
+      for (let i = 1; i < Math.min(count, 4); i++) note(2093, 0.14 + i * 0.07, 0.12, 'sine', 0.05);
+    },
+    // muted low "bonk"
+    wrong() {
+      note([260, 170], 0, 0.22, 'triangle', 0.18, 700);
+    },
+    // two gentle falling notes for a wrong solve attempt
+    solveFail() {
+      note(523, 0, 0.16, 'sine', 0.1);
+      note(440, 0.13, 0.26, 'sine', 0.1);
+    },
+    // faint sparkle for a hint
+    hint() {
+      [2093, 2637, 3136].forEach((f, i) => note(f, i * 0.05, 0.18, 'sine', 0.05));
+    },
+    // light rising arpeggio
+    won() {
+      [523, 659, 784, 1047].forEach((f, i) => note(f, i * 0.09, i === 3 ? 0.6 : 0.25, 'sine', 0.14));
+    },
+    // soft falling notes
+    lost() {
+      [392, 330, 262].forEach((f, i) => note(f, i * 0.16, i === 2 ? 0.5 : 0.2, 'triangle', 0.13, 1200));
+    },
+  };
+
+  function onEvent(e) {
+    if (e.userId && (e.type === 'correct' || e.type === 'won')) flashUntil.set(e.userId, Date.now() + 2200);
+    if (e.type === 'wrong') {
+      const g = $('gallows');
+      g.classList.remove('shake'); void g.offsetWidth; g.classList.add('shake');
+      sfx.wrong();
+    }
+    if (e.type === 'correct') sfx.correct(e.count);
+    if (e.type === 'hint') sfx.hint();
+    if (e.type === 'soundTest') { sfx.correct(3); checkSound(); }
+    if (e.type === 'solve-fail') sfx.solveFail();
+    if (e.type === 'won') setTimeout(sfx.won, 350);               // after the last letter's ding
+    if (e.type === 'lost') setTimeout(sfx.lost, 450);              // after the last wrong buzz
+  }
+
+  // ---------- connection ----------
+  // ---------- host guesses: click a key, or type a letter ----------
+  let ws;
+  function hostGuess(letter) {
+    if (!keys[letter]?.classList.contains('open') || ws?.readyState !== 1) return;
+    ws.send(JSON.stringify({ type: 'cmd', cmd: 'hostGuess', letter }));
+  }
+  addEventListener('keydown', (e) => {
+    if (e.metaKey || e.ctrlKey || e.altKey || e.repeat) return;
+    const c = e.key.toUpperCase();
+    if (/^[A-Z]$/.test(c)) hostGuess(c);
+  });
+
+  function connect() {
+    ws = new WebSocket(`ws://${location.host}/ws`);
+    ws.onopen = () => { $('offline').style.display = 'none'; ws.send(JSON.stringify({ type: 'hello', role: 'overlay' })); };
+    ws.onmessage = (m) => {
+      const msg = JSON.parse(m.data);
+      if (msg.type === 'state') render(msg.state);
+      if (msg.type === 'event') onEvent(msg.event);
+    };
+    ws.onclose = () => { $('offline').style.display = 'block'; setTimeout(connect, 1500); };
+  }
+  connect();
+</script>
+</body>
+</html>
