@@ -46,6 +46,15 @@
   .subject.on { border-color: var(--accent); background: #f1edff; }
   .subject input { accent-color: var(--accent); width: 18px; height: 18px; }
   .subject .meta { margin-left: auto; font-size: 13px; }
+  .subject .remove { padding: 0 6px; background: none; color: var(--muted); font-size: 14px; }
+  .subject .remove:hover { color: var(--bad); }
+  .search-box { border: 1px dashed var(--accent); border-radius: 10px; padding: 12px; margin-top: 8px; }
+  .candidates { display: flex; flex-wrap: wrap; gap: 6px; }
+  .cand { display: inline-flex; align-items: center; gap: 6px; padding: 4px 8px; border: 1px solid var(--line); border-radius: 6px; color: var(--ink); }
+  .cand.off { opacity: .45; text-decoration: line-through; }
+  .cand span[contenteditable] { outline: none; min-width: 20px; }
+  .cand span[contenteditable]:focus { border-bottom: 1px solid var(--accent); }
+  code { background: #ebe7f8; padding: 1px 5px; border-radius: 4px; }
 </style>
 </head>
 <body>
@@ -78,6 +87,32 @@
       <button class="secondary" id="subjectsAll">Tick all</button>
       <button class="secondary" id="subjectsNext">Start a new round now</button>
       <span class="meta" id="subjectsInfo"></span>
+    </div>
+
+    <h2 style="margin-top:20px">Add a subject from the web</h2>
+    <p class="meta" id="tavilyMissing" style="margin:0 0 8px; display:none">
+      To search, add your Tavily API key: copy <code>.env.example</code> to <code>.env</code>, paste the key after
+      <code>TAVILY_API_KEY=</code>, and restart the game. Free keys: app.tavily.com
+    </p>
+    <div class="row">
+      <input id="searchTopic" placeholder="A topic, e.g. 90s movies, US states, Disney characters" style="flex:1">
+      <button id="searchGo">Search</button>
+    </div>
+    <div id="searchBox" class="search-box" style="display:none">
+      <div class="row">
+        <label for="newSubject" style="width:110px">Subject name</label>
+        <input id="newSubject" style="flex:1">
+      </div>
+      <p class="meta" style="margin:4px 0 8px">Untick anything you don't want on stream. Click a phrase to fix its spelling.</p>
+      <div id="candidates" class="candidates"></div>
+      <div class="row" style="margin-top:8px">
+        <input id="extraPhrase" placeholder="Add your own phrase, press Enter" style="flex:1">
+      </div>
+      <div class="row">
+        <button id="saveSubject">Save subject</button>
+        <button class="secondary" id="cancelSearch">Cancel</button>
+        <span class="meta" id="sources"></span>
+      </div>
     </div>
   </section>
 
@@ -186,7 +221,12 @@
         if (chosen.length === 0) { cb.checked = true; return toast('Pick at least one subject'); }
         cmd('categories', { categories: chosen });
       };
-      label.append(cb, document.createTextNode(c.name), Object.assign(document.createElement('span'), { className: 'meta', textContent: `${c.count}` }));
+      const rm = Object.assign(document.createElement('button'), { className: 'remove', textContent: '✕', title: `Remove ${c.name}` });
+      rm.onclick = (e) => {
+        e.preventDefault();
+        if (confirm(`Remove the subject "${c.name}" and its ${c.count} phrases?`)) cmd('removeSubject', { name: c.name });
+      };
+      label.append(cb, document.createTextNode(c.name), Object.assign(document.createElement('span'), { className: 'meta', textContent: `${c.count}` }), rm);
       box.append(label);
     }
     const on = list.filter((c) => c.enabled);
@@ -196,6 +236,7 @@
   function render(s) {
     state = s;
     renderSubjects(s.categories ?? []);
+    $('tavilyMissing').style.display = s.tavilyReady ? 'none' : 'block';
     $('roundInfo').textContent = `Round ${s.roundNumber} · ${s.category ?? ''} · ${s.status.toUpperCase()}`;
     $('answer').textContent = s.answer ?? '—';
     $('masked').textContent = s.masked.map((c) => c ?? '_').join('');
@@ -265,6 +306,51 @@
   $('soundTest').onclick = () => { cmd('soundTest'); toast('Sent: listen for a ding from the overlay'); };
   $('subjectsAll').onclick = () => cmd('categories', { categories: (state?.categories ?? []).map((c) => c.name) });
   $('subjectsNext').onclick = () => cmd('newRound');
+  // ---------- add a subject from a Tavily search ----------
+  const titleCase = (t) => t.replace(/\b\w/g, (c) => c.toUpperCase());
+  function addCandidate(text, on = true) {
+    const label = Object.assign(document.createElement('label'), { className: 'cand' + (on ? '' : ' off') });
+    const cb = Object.assign(document.createElement('input'), { type: 'checkbox', checked: on });
+    cb.onchange = () => label.classList.toggle('off', !cb.checked);
+    const span = Object.assign(document.createElement('span'), { textContent: text, contentEditable: 'plaintext-only', spellcheck: false });
+    span.onclick = (e) => e.preventDefault(); // clicking the text edits it instead of toggling
+    label.append(cb, span);
+    $('candidates').append(label);
+  }
+  function runSearch() {
+    const topic = $('searchTopic').value.trim();
+    if (!topic) return toast('Type a topic first');
+    $('searchGo').disabled = true;
+    $('searchGo').textContent = 'Searching…';
+    cmd('searchSubject', { topic });
+  }
+  $('searchGo').onclick = runSearch;
+  $('searchTopic').onkeydown = (e) => { if (e.key === 'Enter') runSearch(); };
+  function searchDone() { $('searchGo').disabled = false; $('searchGo').textContent = 'Search'; }
+  function showResults(msg) {
+    searchDone();
+    $('candidates').replaceChildren();
+    msg.phrases.forEach((p) => addCandidate(p));
+    $('newSubject').value = titleCase(msg.topic);
+    $('sources').textContent = msg.sources.length ? `From: ${msg.sources.map((s) => { try { return new URL(s.url).hostname.replace(/^www\./, ''); } catch { return ''; } }).filter(Boolean).join(', ')}` : '';
+    $('searchBox').style.display = 'block';
+  }
+  $('extraPhrase').onkeydown = (e) => {
+    if (e.key !== 'Enter' || !e.target.value.trim()) return;
+    addCandidate(e.target.value.trim());
+    e.target.value = '';
+  };
+  $('saveSubject').onclick = () => {
+    const chosen = [...$('candidates').querySelectorAll('.cand')]
+      .filter((l) => l.querySelector('input').checked)
+      .map((l) => l.querySelector('span').textContent.trim())
+      .filter(Boolean);
+    if (!$('newSubject').value.trim()) return toast('Give the subject a name');
+    if (chosen.length === 0) return toast('Tick at least one phrase');
+    cmd('addSubject', { name: $('newSubject').value, phrases: chosen });
+  };
+  $('cancelSearch').onclick = () => { $('searchBox').style.display = 'none'; };
+
   $('resetSession').onclick = () => confirm("Reset this stream's scores? (All-time scores stay.)") && cmd('resetSession');
   $('ban').onclick = () => { if ($('banUser').value.trim()) { cmd('ban', { user: $('banUser').value.trim() }); $('banUser').value = ''; } };
 
@@ -280,7 +366,13 @@
         if (msg.lastUsername && !$('ttUser').value) $('ttUser').value = msg.lastUsername;
       }
       if (msg.type === 'chatResult') $('simResult').textContent = simResults[msg.result.result] ?? msg.result.result;
-      if (msg.type === 'error') toast(msg.message);
+      if (msg.type === 'error') { toast(msg.message); if (msg.cmd === 'searchSubject') searchDone(); }
+      if (msg.type === 'searchResult') showResults(msg);
+      if (msg.type === 'subjectSaved') {
+        toast(`Saved "${msg.name}" (${msg.count} phrases)`);
+        $('searchBox').style.display = 'none';
+        $('searchTopic').value = '';
+      }
     };
     ws.onclose = () => { renderTikTok({ state: 'disconnected', message: 'Server not running?' }); setTimeout(connect, 1500); };
   }

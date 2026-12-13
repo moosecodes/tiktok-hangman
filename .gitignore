@@ -4,3 +4,4 @@ data/settings.json
 *.tmp
 data/session.json
 .DS_Store
+.env

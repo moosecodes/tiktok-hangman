@@ -1,11 +1,12 @@
 import { createServer } from 'node:http';
-import { readFile } from 'node:fs/promises';
+import { readFile, writeFile, rename } from 'node:fs/promises';
 import { extname, join, normalize as normalizePath } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { WebSocketServer } from 'ws';
 import { HangmanGame } from './src/game.js';
 import { TikTokChat } from './src/tiktok.js';
 import { loadJson, debouncedSaver, phraseBag } from './src/store.js';
+import { searchSubject } from './src/tavily.js';
 
 const ROOT = fileURLToPath(new URL('.', import.meta.url));
 const PORT = Number(process.env.PORT) || 3100;
@@ -16,7 +17,12 @@ const SESSION = join(ROOT, 'data', 'session.json');
 const SETTINGS = join(ROOT, 'data', 'settings.json');
 
 const saved = loadJson(SETTINGS, {});
-const phrases = loadJson(join(ROOT, 'data', 'phrases.json'), {});
+const PHRASES = join(ROOT, 'data', 'phrases.json');
+const phrases = loadJson(PHRASES, {});
+async function savePhrases() {
+  await writeFile(`${PHRASES}.tmp`, JSON.stringify(phrases, null, 2) + '\n');
+  await rename(`${PHRASES}.tmp`, PHRASES);
+}
 // Subjects to draw random rounds from; null means all of them.
 let enabledCategories = Array.isArray(saved.categories)
   ? saved.categories.filter((c) => c in phrases)
@@ -77,7 +83,7 @@ function stateFor(ws) {
   const categories = Object.entries(phrases).map(([name, list]) => ({
     name, count: list.length, enabled: !enabledCategories || enabledCategories.includes(name),
   }));
-  return { ...game.controlState(), categories };
+  return { ...game.controlState(), categories, tavilyReady: Boolean(process.env.TAVILY_API_KEY) };
 }
 function broadcastState() {
   for (const ws of wss.clients) send(ws, { type: 'state', state: stateFor(ws) });
@@ -102,6 +108,45 @@ const commands = {
     const chosen = (Array.isArray(categories) ? categories : []).filter((c) => c in phrases);
     if (chosen.length === 0) throw new Error('Pick at least one subject');
     enabledCategories = chosen.length === Object.keys(phrases).length ? null : chosen;
+    saveSettings();
+    broadcastState();
+  },
+  // Search the web for phrases. Nothing is saved: the host reviews them first.
+  searchSubject: async ({ topic }, ws) => {
+    console.log(`[tavily] searching: ${JSON.stringify(String(topic ?? ''))}`);
+    const result = await searchSubject(topic, { apiKey: process.env.TAVILY_API_KEY });
+    send(ws, { type: 'searchResult', topic, ...result });
+  },
+  // Save a subject (new, or add phrases to an existing one).
+  addSubject: async ({ name, phrases: list }) => {
+    name = String(name ?? '').trim().replace(/\s+/g, ' ');
+    if (!name || name.length > 40) throw new Error('Give the subject a name (up to 40 characters)');
+    const clean = [...new Set((Array.isArray(list) ? list : [])
+      .map((p) => String(p).trim().replace(/\s+/g, ' '))
+      .filter((p) => /[a-z]/i.test(p) && p.length <= 40))];
+    if (clean.length === 0) throw new Error('Pick at least one phrase');
+    const existing = Object.keys(phrases).find((c) => c.toLowerCase() === name.toLowerCase());
+    if (existing) {
+      const have = new Set(phrases[existing].map((p) => p.toUpperCase()));
+      phrases[existing].push(...clean.filter((p) => !have.has(p.toUpperCase())));
+    } else {
+      phrases[name] = clean;
+      if (enabledCategories) enabledCategories.push(name); // a new subject starts ticked
+    }
+    await savePhrases();
+    saveSettings();
+    broadcastState();
+    return { name: existing ?? name, count: clean.length };
+  },
+  removeSubject: async ({ name }) => {
+    if (!(name in phrases)) throw new Error('No such subject');
+    if (Object.keys(phrases).length === 1) throw new Error("You can't remove the last subject");
+    delete phrases[name];
+    if (enabledCategories) {
+      enabledCategories = enabledCategories.filter((c) => c !== name);
+      if (enabledCategories.length === 0) enabledCategories = null;
+    }
+    await savePhrases();
     saveSettings();
     broadcastState();
   },
@@ -132,12 +177,16 @@ wss.on('connection', (ws) => {
     // The overlay may only guess letters (its clickable keyboard); everything else is control-panel only.
     const allowed = ws.role === 'control' || msg.cmd === 'hostGuess';
     if (msg.type === 'cmd' && allowed && commands[msg.cmd]) {
-      try {
-        const result = commands[msg.cmd](msg);
-        if (msg.cmd === 'chat') send(ws, { type: 'chatResult', result });
-      } catch (err) {
-        send(ws, { type: 'error', message: err.message });
-      }
+      Promise.resolve()
+        .then(() => commands[msg.cmd](msg, ws))
+        .then((result) => {
+          if (msg.cmd === 'chat') send(ws, { type: 'chatResult', result });
+          if (msg.cmd === 'addSubject') send(ws, { type: 'subjectSaved', ...result });
+        })
+        .catch((err) => {
+          send(ws, { type: 'error', message: err.message, cmd: msg.cmd });
+          if (!(err.message ?? '').startsWith('Pick') && msg.cmd !== 'chat') console.warn(`[${msg.cmd}]`, err.message);
+        });
     }
   });
 });

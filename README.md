@@ -65,9 +65,21 @@ Add these to the overlay URL:
 
 Sound: browsers block sound until the page is clicked once, so the overlay shows "Click anywhere to turn on sound" until you do. For viewers to hear it, LIVE Studio must capture the browser's audio, not just its picture.
 
+## Adding subjects from the web (Tavily)
+
+The control panel can find phrases for a new subject with a [Tavily](https://tavily.com) web search.
+
+1. Get a free API key at https://app.tavily.com (1,000 searches a month free; each search uses 1).
+2. Copy `.env.example` to `.env` and paste your key after `TAVILY_API_KEY=`. The `.env` file stays on your computer and is never committed.
+3. Restart the game (`npm start`).
+4. In the control panel's **Subjects** section, type a topic (e.g. `90s movies`) and click **Search**.
+5. Review the list: untick anything you don't want on stream, click a phrase to fix its spelling, and add your own. Name the subject, then **Save subject**.
+
+Saved subjects are written to `data/phrases.json` and appear straight away. Saving into an existing subject's name adds the new phrases to it. The ✕ on a subject removes it.
+
 ## Adding words
 
-Edit `data/phrases.json`. Each category is a list of phrases. Restart the game after editing. Phrases are drawn in random order with no repeats until every phrase has been used.
+You can also edit `data/phrases.json` by hand. Each subject is a list of phrases. Restart the game after editing it by hand. Phrases are drawn in random order with no repeats until every phrase has been used.
 
 ## Other
 
