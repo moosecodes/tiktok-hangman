@@ -37,7 +37,10 @@ export class TikTokChat extends EventEmitter {
     clearTimeout(this.retryTimer);
     this.setStatus('connecting');
     // processInitialData: false -> don't replay chat sent before we connected.
-    const conn = new TikTokLiveConnection(this.username, { processInitialData: false });
+    // EULER_API_KEY (optional, from .env) gives this app its own signing quota
+    // instead of the shared free pool, which TikTok sometimes starves of chat.
+    const apiKey = process.env.EULER_API_KEY || undefined;
+    const conn = new TikTokLiveConnection(this.username, { processInitialData: false, apiKey });
     this.conn = conn;
 
     conn.on(WebcastEvent.CHAT, (data) => {

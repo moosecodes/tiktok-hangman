@@ -380,139 +380,120 @@
       "hint": "One-time Scoring Champion"
     }
   ],
-  "In the News Dec 13": [
-    "G20 summit",
-    "JD Vance",
-    "Trump National Doral",
-    "Xi Jinping",
-    "Emmanuel Macron",
-    "Andy Burnham",
-    "Marco Rubio",
-    "Volodymyr Zelensky",
-    "Vladimir Putin",
-    "Gadi Eisenkot",
-    "Army-Navy game",
-    "quantum computing",
-    "trade truce",
-    "Sergey Lavrov",
-    "Ronald Reagan"
-  ],
-  "Israel News Dec 13": [
-    "Gaza Strip",
+  "Israel Palestine News Dec 13": [
     {
       "phrase": "Gadi Eisenkot",
-      "hint": "New prime minister replacing Netanyahu"
+      "hint": "New Israeli prime minister"
+    },
+    {
+      "phrase": "Yair Lapid",
+      "hint": "Vows diplomatic reset"
+    },
+    {
+      "phrase": "October 7",
+      "hint": "Subject of state inquiry"
+    },
+    {
+      "phrase": "Seam Line",
+      "hint": "Crossings closed"
+    },
+    {
+      "phrase": "Jenin",
+      "hint": "Shuttered shops"
+    },
+    {
+      "phrase": "West Bank",
+      "hint": "Checkpoints to reopen"
+    },
+    {
+      "phrase": "Gaza",
+      "hint": "Continued strikes"
     },
     {
       "phrase": "Benjamin Netanyahu",
-      "hint": "Outgoing prime minister facing departure"
+      "hint": "Ousted from power"
     },
     {
-      "phrase": "Hostage Square",
-      "hint": "No source information available"
+      "phrase": "Hamas",
+      "hint": "Denies Israeli allegations"
     },
     {
-      "phrase": "Ron Prosor",
-      "hint": "No source information available"
+      "phrase": "State commission of inquiry",
+      "hint": "Approved Monday"
     },
     {
-      "phrase": "Ayalon Highway",
-      "hint": "No source information available"
+      "phrase": "Ibn Sina Hospital",
+      "hint": "In Jenin"
     },
     {
-      "phrase": "Jabalia",
-      "hint": "Northern refugee camp with displaced residents"
+      "phrase": "Salem crossing",
+      "hint": "Gateway to city"
     },
     {
-      "phrase": "Khan Younis",
-      "hint": "Southern Gaza city near Nasser hospital"
-    },
-    "Maghazi camp",
-    {
-      "phrase": "Nuseirat",
-      "hint": "Central Gaza camp hit by drone"
-    },
-    {
-      "phrase": "Daraj neighborhood",
-      "hint": "No source information available"
-    },
-    {
-      "phrase": "Golan Heights",
-      "hint": "No source information available"
-    },
-    {
-      "phrase": "Syria",
-      "hint": "No source information available"
-    },
-    {
-      "phrase": "West Bank",
-      "hint": "No source information available"
-    },
-    {
-      "phrase": "Itamar Ben Gvir",
-      "hint": "Departing minister welcomed by many"
+      "phrase": "Madrid and Dublin",
+      "hint": "Ties to be reinstated"
     }
   ],
-  "Gaza News Dec 13": [
+  "Tiktok News Dec 13": [
     {
-      "phrase": "Gaza Strip",
-      "hint": "target of strikes and aid disputes"
+      "phrase": "TikTok Inc",
+      "hint": "parent company ByteDance"
     },
     {
-      "phrase": "Eisenkot government",
-      "hint": "welcomed by Germany"
+      "phrase": "Los Angeles",
+      "hint": "headquarters location"
     },
     {
-      "phrase": "Hamas operatives",
-      "hint": "killed by IDF"
+      "phrase": "ByteDance",
+      "hint": "parent company"
     },
     {
-      "phrase": "Jabalia",
-      "hint": "strike site in north"
+      "phrase": "Short-form mobile videos",
+      "hint": "core content type"
     },
     {
-      "phrase": "Daraj neighborhood",
-      "hint": "school sheltering displaced"
+      "phrase": "Scoopz",
+      "hint": "viral hashtag"
     },
     {
-      "phrase": "Khan Younis",
-      "hint": "man killed, woman injured"
+      "phrase": "First Video Challenge",
+      "hint": "trending hashtag"
     },
     {
-      "phrase": "Maghazi camp",
-      "hint": "basketball player killed"
+      "phrase": "Teacher Sues Teen Influencer",
+      "hint": "CourtTok drama"
     },
     {
-      "phrase": "Nuseirat",
-      "hint": "man killed"
+      "phrase": "Lynyrd Skynyrd",
+      "hint": "2027 co-headline tour"
     },
     {
-      "phrase": "COGAT",
-      "hint": "coordinates aid to Gaza"
+      "phrase": "Foreigner",
+      "hint": "2027 co-headline tour"
     },
     {
-      "phrase": "West Bank",
-      "hint": "settler violence concerns"
+      "phrase": "Double Trouble Double Vision",
+      "hint": "tour name"
     },
     {
-      "phrase": "Osarin",
-      "hint": "village south of Nablus"
+      "phrase": "Syracuse",
+      "hint": "tour stop"
     },
     {
-      "phrase": "Nablus",
-      "hint": "location of Osarin"
+      "phrase": "Darien Center",
+      "hint": "tour stop"
     },
     {
-      "phrase": "Zeitoun neighborhood",
-      "hint": "tent of couple struck"
+      "phrase": "Cuyahoga Falls",
+      "hint": "tour stop"
     },
     {
-      "phrase": "as-Saftawi area",
-      "hint": "northern Gaza strike"
+      "phrase": "Burgettstown",
+      "hint": "tour stop"
     },
     {
-      "phrase": "Tzav 9",
-      "hint": "activist group blocking aid"
+      "phrase": "Virginia Beach",
+      "hint": "tour stop"
     }
   ]
 }

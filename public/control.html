@@ -73,9 +73,11 @@
     <div class="answer" id="answer">—</div>
     <div class="masked" id="masked"></div>
     <div class="meta" id="wrong"></div>
+    <div class="meta" id="riddleList"></div>
     <div class="row" style="margin-top:12px">
       <button id="next">New random round</button>
-      <button class="secondary" id="hint">Give a hint</button>
+      <button class="secondary" id="riddle" title="The AI writes a clue, vaguer first, clearer each time (3 per round)">💬 AI hint</button>
+      <button class="secondary" id="hint">🔤 Reveal a letter</button>
       <button class="danger" id="reveal">Reveal answer</button>
     </div>
     <div class="row">
@@ -159,6 +161,14 @@
     <div class="row"><label style="width:220px">Cooldown per viewer (seconds)</label><input type="number" min="0" step="0.5" id="cooldownSec"></div>
     <div class="row"><label style="width:220px">Next round after (seconds, 0 = manual)</label><input type="number" min="0" id="autoNextSec"></div>
     <button class="secondary" id="saveSettings">Save settings</button>
+  </section>
+
+  <section>
+    <h2>AI co-host (Ollama, on this computer)</h2>
+    <div class="meta" id="aiStatus"></div>
+    <div class="row"><label><input type="checkbox" id="aiCommentary"> Commentary on the overlay after big moments</label></div>
+    <div class="row"><label><input type="checkbox" id="aiRiddles"> 💬 AI hints (3 per round, vague to clear)</label></div>
+    <div class="meta">Latest line: <span id="cohostLine">none yet</span></div>
   </section>
 
   <section>
@@ -262,6 +272,21 @@
     $('wrong').textContent = `Wrong: ${s.wrong.join(' ') || 'none'} (${s.wrong.length}/${s.maxLives})`;
     $('hint').disabled = $('reveal').disabled = s.status !== 'playing';
 
+    const ai = s.ai ?? {};
+    const aiOff = ai.status === 'off';
+    const riddles = s.riddles ?? [];
+    if (riddleRound !== s.roundNumber) riddlePending = false;
+    $('riddle').disabled = s.status !== 'playing' || aiOff || !ai.riddles || riddles.length >= 3 || riddlePending;
+    $('riddle').textContent = riddlePending ? '💬 Writing a hint…' : `💬 AI hint${riddles.length ? ` (${riddles.length}/3 shown)` : ''}`;
+    $('riddleList').textContent = riddles.map((r, i) => `Hint ${i + 1}: ${r}`).join('  ·  ');
+    $('aiStatus').textContent = ai.ready ? `✅ Ready, using ${ai.model}.`
+      : aiOff ? 'Off (OLLAMA_MODEL=off in .env).'
+      : ai.status === 'unknown' ? 'Checking Ollama…'
+      : `⚠️ ${ai.message} The game works without it.`;
+    $('aiCommentary').checked = Boolean(ai.commentary);
+    $('aiRiddles').checked = Boolean(ai.riddles);
+    $('aiCommentary').disabled = $('aiRiddles').disabled = aiOff;
+
     const feed = $('feed'); feed.replaceChildren();
     if (s.feed.length === 0) feed.append(Object.assign(document.createElement('li'), { className: 'meta', textContent: 'No guesses yet this round' }));
     for (const f of s.feed) feed.append(Object.assign(document.createElement('li'), { textContent: feedText(f) }));
@@ -298,6 +323,14 @@
   // ---------- buttons ----------
   $('next').onclick = () => cmd('newRound');
   $('hint').onclick = () => cmd('hint');
+  let riddlePending = false, riddleRound = null;
+  $('riddle').onclick = () => {
+    riddlePending = true; riddleRound = state?.roundNumber;
+    render(state);
+    cmd('riddle');
+  };
+  const saveAi = () => cmd('aiSettings', { commentary: $('aiCommentary').checked, riddles: $('aiRiddles').checked });
+  $('aiCommentary').onchange = $('aiRiddles').onchange = saveAi;
   $('reveal').onclick = () => confirm('Reveal the answer and end this round?') && cmd('reveal');
   $('custom').onclick = () => {
     const phrase = $('customPhrase').value.trim();
@@ -421,6 +454,8 @@
         if (msg.lastUsername && !$('ttUser').value) $('ttUser').value = msg.lastUsername;
       }
       if (msg.type === 'chatResult') $('simResult').textContent = simResults[msg.result.result] ?? msg.result.result;
+      if (msg.type === 'commentary') $('cohostLine').textContent = msg.text;
+      if (msg.type === 'riddleShown' || (msg.type === 'error' && msg.cmd === 'riddle')) { riddlePending = false; if (state) render(state); }
       if (msg.type === 'error') {
         toast(msg.message);
         if (msg.cmd === 'searchSubject' || msg.cmd === 'searchNews') searchDone();

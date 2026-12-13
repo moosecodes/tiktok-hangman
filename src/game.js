@@ -108,6 +108,7 @@ export class HangmanGame extends EventEmitter {
       wrong: [],
       status: 'playing',
       winner: null,
+      riddles: [], // the AI's hints shown so far, vague to specific
     };
     this.feed = [];
     this.changed();
@@ -140,6 +141,16 @@ export class HangmanGame extends EventEmitter {
     this.emitEvent({ type: 'hint', letter });
     if (this.isSolved()) this.finish('won', null);
     else this.changed();
+  }
+
+  /** Show a written hint on the overlay (from the AI co-host). Costs no life, scores no points. */
+  showRiddle(text) {
+    const r = this.round;
+    if (!r || r.status !== 'playing') return false;
+    r.riddles.push(String(text));
+    this.emitEvent({ type: 'riddle', text: String(text), number: r.riddles.length });
+    this.changed();
+    return true;
   }
 
   /** Host gives up on the round: reveal the answer, nobody wins. */
@@ -306,6 +317,7 @@ export class HangmanGame extends EventEmitter {
       status: r?.status ?? 'idle',
       category: r?.category ?? null,
       hint: r?.hint || null,
+      riddles: r?.riddles ?? [],
       // null marks a hidden letter
       masked: r ? [...r.phrase].map((c) => (/[A-Z]/.test(c) && !r.guessed.has(c) && !reveal ? null : c)) : [],
       missed: r && reveal ? [...r.phrase].map((c) => /[A-Z]/.test(c) && !r.guessed.has(c)) : [],

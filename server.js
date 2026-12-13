@@ -7,6 +7,8 @@ import { HangmanGame } from './src/game.js';
 import { TikTokChat } from './src/tiktok.js';
 import { loadJson, debouncedSaver, phraseBag } from './src/store.js';
 import { searchSubject, searchNews, searchClues } from './src/tavily.js';
+import { LocalLLM } from './src/llm.js';
+import { Cohost } from './src/cohost.js';
 
 const ROOT = fileURLToPath(new URL('.', import.meta.url));
 const PORT = Number(process.env.PORT) || 3100;
@@ -43,8 +45,23 @@ const saveSettings = debouncedSaver(SETTINGS, () => ({
   banned: [...game.banned],
   categories: enabledCategories,
   tiktokUsername: tiktok.username,
+  ai,
 }));
 const saveSession = debouncedSaver(SESSION, () => game.session);
+
+// AI co-host (a local Ollama model): commentary lines and written hints.
+// Both can be switched off in the control panel.
+const ai = { commentary: true, riddles: true, ...(saved.ai ?? {}) };
+const llm = new LocalLLM();
+const cohost = new Cohost({
+  game,
+  llm,
+  options: () => ai,
+  say: (text) => {
+    console.log(`[ai] ${text}`);
+    broadcast({ type: 'commentary', text });
+  },
+});
 game.on('scores', () => { saveScores(); saveSession(); });
 
 const tiktok = new TikTokChat();
@@ -84,7 +101,11 @@ function stateFor(ws) {
     name, count: list.length, enabled: !enabledCategories || enabledCategories.includes(name),
     clues: list.filter((p) => typeof p === 'object' && p.hint).length,
   }));
-  return { ...game.controlState(), categories, tavilyReady: Boolean(process.env.TAVILY_API_KEY) };
+  return {
+    ...game.controlState(), categories,
+    tavilyReady: Boolean(process.env.TAVILY_API_KEY),
+    ai: { ready: llm.ready, model: llm.model, status: llm.status.state, message: llm.status.message, ...ai },
+  };
 }
 function broadcastState() {
   for (const ws of wss.clients) send(ws, { type: 'state', state: stateFor(ws) });
@@ -99,7 +120,21 @@ tiktok.on('status', (status) => broadcast({ type: 'tiktok', status }, 'control')
 
 const commands = {
   newRound: ({ phrase, category, hint }) => game.newRound(phrase, category, hint),
-  hint: () => game.hint(),
+  hint: () => game.hint(), // reveal a letter
+  // The AI's written hint, vague to specific (three per round).
+  riddle: async () => {
+    if (!ai.riddles) throw new Error('AI hints are switched off');
+    const hint = await cohost.nextHint();
+    console.log(`[ai] hint ${hint.number}/${hint.total}: ${hint.text}`);
+    broadcastState(); // the model's status may have changed
+    return hint;
+  },
+  aiSettings: ({ commentary, riddles }) => {
+    if (typeof commentary === 'boolean') ai.commentary = commentary;
+    if (typeof riddles === 'boolean') ai.riddles = riddles;
+    saveSettings();
+    broadcastState();
+  },
   reveal: () => game.reveal(),
   settings: ({ settings }) => { game.updateSettings(settings ?? {}); saveSettings(); },
   ban: ({ user }) => { game.ban(user); saveSettings(); },
@@ -222,6 +257,7 @@ wss.on('connection', (ws) => {
         .then((result) => {
           if (msg.cmd === 'chat') send(ws, { type: 'chatResult', result });
           if (msg.cmd === 'addSubject') send(ws, { type: 'subjectSaved', ...result });
+          if (msg.cmd === 'riddle') send(ws, { type: 'riddleShown', ...result });
         })
         .catch((err) => {
           send(ws, { type: 'error', message: err.message, cmd: msg.cmd });
@@ -238,8 +274,28 @@ server.listen(PORT, HOST, () => {
   const base = `http://${HOST === '0.0.0.0' ? 'localhost' : HOST}:${PORT}`;
   console.log(`\n  Hangman is running.\n`);
   console.log(`  Control panel:  ${base}/control`);
-  console.log(`  Stream overlay: ${base}/overlay\n`);
+  console.log(`  Stream overlay: ${base}/overlay`);
+  console.log(`  TikTok signing: ${process.env.EULER_API_KEY ? 'your Euler Stream key' : 'shared free pool'}`);
+  console.log(`  AI co-host:     ${llm.enabled ? `Ollama, ${llm.model}` : 'off'}\n`);
+  watchLlm();
 });
+
+// Check Ollama now and every 30 seconds, and tell the control panel when that changes.
+function watchLlm() {
+  if (!llm.enabled) return;
+  let last = null;
+  const check = async () => {
+    const { state, message } = await llm.check();
+    if (state !== last) {
+      console.log(`[ai] ${state === 'ready' ? `ready: Ollama, ${llm.model}` : message}`);
+      last = state;
+      if (state === 'ready') llm.warm();
+      broadcastState();
+    }
+  };
+  check();
+  setInterval(check, 30_000).unref();
+}
 
 function shutdown() {
   saveScores.flush();

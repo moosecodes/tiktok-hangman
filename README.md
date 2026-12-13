@@ -42,7 +42,7 @@ The connection uses an unofficial library (`tiktok-live-connector`), because Tik
 
 ## Control panel
 
-- **New random round**, **Give a hint** (reveals a letter for free), **Reveal answer** (ends the round)
+- **New random round**, **💬 AI hint** (see below), **🔤 Reveal a letter** (free, scores nothing), **Reveal answer** (ends the round)
 - **Start with your own phrase:** type any word or phrase, with an optional category
 - **Test chat:** pretend to be a viewer, so you can try everything without going live
 - **Settings:** wrong guesses allowed, cooldown, and seconds before the next round starts automatically (0 = you start each round)
@@ -81,12 +81,35 @@ The control panel can find phrases for a new subject with a [Tavily](https://tav
 
 Saved subjects are written to `data/phrases.json` and appear straight away. Saving into an existing subject's name adds the new phrases to it. The ✕ on a subject removes it.
 
+## AI co-host (optional, runs on your computer)
+
+If [Ollama](https://ollama.com) is running, a local model adds two things to the stream. Nothing is sent to an online AI service, and it costs nothing to run.
+
+- **Commentary.** After a big moment, one short line appears in place of the how-to-play line for about 9 seconds. Big moments are: someone gets 3 letters right in a row, one letter fills 3 or more blanks, the last life, and the end of a round. Mid-round lines are at least 20 seconds apart.
+- **💬 AI hint** in the control panel. Each round has 3 written hints, from vague to clear, shown under the puzzle. Each click shows the next one. All 3 are written the first time you click (about 5 seconds), so the next two appear instantly.
+
+To use it, open the Ollama app before starting the game. The default model is `llama3.1`; to get it, run `ollama pull llama3.1`. The control panel's **AI co-host** section shows whether it's ready, and lets you switch commentary and hints on or off. The game works the same without it.
+
+Settings in `.env`:
+
+- `OLLAMA_MODEL`: another model, e.g. `OLLAMA_MODEL=gpt-oss:20b`, or `OLLAMA_MODEL=off` to turn the co-host off
+- `OLLAMA_URL`: if Ollama isn't at `http://127.0.0.1:11434`
+
+The model stays loaded for 30 minutes after it was last used, so lines come quickly. llama3.1 takes about 5 GB of memory while loaded.
+
+Safety checks:
+
+- The model is never told the answer while a round is being played.
+- Any line or hint containing a word of the answer is thrown away before it reaches the overlay.
+- Player names are shortened and cleaned before the model sees them.
+- If the model is slow, not running or fails, the game carries on without the line.
+
 ## Adding words
 
 You can also edit `data/phrases.json` by hand. Each subject is a list of phrases; a phrase can also be written as `{ "phrase": "Mount Etna", "hint": "Volcano in Sicily" }` to give it a clue. Restart the game after editing it by hand. Phrases are drawn in random order with no repeats until every phrase has been used.
 
 ## Other
 
-- `npm test` runs the game-rule tests.
+- `npm test` runs the tests. They use a stand-in for Ollama, so it doesn't need to be running.
 - To run the control panel on your phone, start with `HOST=0.0.0.0 npm start` and open `http://<your-computer's-ip>:3100/control`. Anyone on your Wi-Fi network could then open it too.
 - Use a different port with `PORT=4000 npm start`.
